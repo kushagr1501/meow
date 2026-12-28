@@ -115,8 +115,7 @@ pub fn screenshot(window: bool) -> Result<String, String> {
     let front: Win = os::front();
     let whole = os::area_of(front).ok_or("the screen can't be read")?;
     let r = window.then(|| os::seen_place(front)).flatten().and_then(|f| both(f, whole)).unwrap_or(whole);
-    let px = os::pixels(r)?;
-    let (w, h) = (r.right - r.left, r.bottom - r.top);
+    let (w, h, px) = os::picture(r)?;
     let file = new_file(false, "Screenshots", "Meow", "png")?;
     write_png(&file, w, h, &px)?;
     *lock(&LAST) = Some((file.clone(), Instant::now()));

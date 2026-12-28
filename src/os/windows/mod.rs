@@ -93,6 +93,11 @@ pub fn data_dir() -> PathBuf {
     std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.join("data"))).unwrap_or_default()
 }
 
+/// `voice` next to the program.
+pub fn voice_dir() -> PathBuf {
+    std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.join("voice"))).unwrap_or_default()
+}
+
 pub fn home() -> PathBuf {
     PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default())
 }

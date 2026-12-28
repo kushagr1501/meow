@@ -85,6 +85,11 @@ pub fn data_dir() -> PathBuf {
     std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.join("data"))).unwrap_or_default()
 }
 
+/// `voice` next to the program.
+pub fn voice_dir() -> PathBuf {
+    std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.join("voice"))).unwrap_or_default()
+}
+
 /// The user's documents and desktop, as the desktop has them set.
 pub fn folders() -> (PathBuf, PathBuf) {
     let get = |id: &str, name: &str| {

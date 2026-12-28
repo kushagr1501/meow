@@ -2,7 +2,7 @@
 name = "meow"
 version = "0.1.0"
 edition = "2021"
-description = "A desktop assistant for Windows and Linux that does what you say"
+description = "A desktop assistant for Windows, Linux and macOS that does what you say"
 license = "MIT"
 repository = "https://github.com/kushagr1501/meow"
 publish = false
@@ -20,6 +20,11 @@ futures-util = { version = "0.3", default-features = false, features = ["alloc",
 fontdue = "0.9"
 libc = "0.2"
 serde = "1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+block2 = "0.6"
+libc = "0.2"
 
 [target.'cfg(windows)'.dependencies.windows]
 version = "0.58"

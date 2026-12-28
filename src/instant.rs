@@ -153,8 +153,29 @@ fn open(name: &str, around: &Around) -> Option<Step> {
     })
 }
 
+/// The same shortcut as it is on this system.
+fn here(keys: &str) -> &str {
+    if !cfg!(target_os = "macos") {
+        return keys;
+    }
+    match keys {
+        "ctrl+home" => "cmd+up",
+        "ctrl+end" => "cmd+down",
+        "ctrl+plus" => "cmd+plus",
+        "ctrl+minus" => "cmd+minus",
+        "ctrl+z" => "cmd+z",
+        "alt+left" => "cmd+[",
+        "alt+right" => "cmd+]",
+        "ctrl+r" => "cmd+r",
+        "ctrl+t" => "cmd+t",
+        "ctrl+w" => "cmd+w",
+        "win+d" => "f11",
+        _ => keys,
+    }
+}
+
 fn one(t: &str, around: &Around, before: &mut Vec<Step>) -> Option<Step> {
-    let key = |k: &str, say: &str| Some(step(json!({"do": "key", "keys": k}), say));
+    let key = |k: &str, say: &str| Some(step(json!({"do": "key", "keys": here(k)}), say));
     let scroll = |up: bool, n: i64| Some(step(json!({"do": "scroll", "direction": if up { "up" } else { "down" }, "amount": n}), if up { "Scrolled up." } else { "Scrolled down." }));
     if let Some(n) = ["open ", "opened ", "opening ", "open up ", "launch ", "start ", "go to ", "switch to "].iter().find_map(|p| t.strip_prefix(p)) {
         if let Some(s) = open(n, around) {
@@ -195,7 +216,7 @@ fn one(t: &str, around: &Around, before: &mut Vec<Step>) -> Option<Step> {
         let (what, place) = match q.rsplit_once(" on ").or_else(|| q.rsplit_once(" in ")) {
             Some((w, p)) if site(p).is_some() => (w, site(p)),
             // "Open YouTube and search for lofi": the search is there, and opens it as well.
-            _ => (q, before.last().and_then(|b| b.say.strip_prefix("Opened ")).map(|s| s.trim_end_matches('.').to_lowercase()).and_then(|s| site(if s.contains("chrome") || s.contains("edge") || s.contains("brave") || s.contains("firefox") { "google" } else { &s })).or_else(open_now)),
+            _ => (q, before.last().and_then(|b| b.say.strip_prefix("Opened ")).map(|s| s.trim_end_matches('.').to_lowercase()).and_then(|s| site(if s.contains("chrome") || s.contains("edge") || s.contains("brave") || s.contains("firefox") || s.contains("safari") { "google" } else { &s })).or_else(open_now)),
         };
         let s = place.filter(|s| !s.3.is_empty() && !what.is_empty() && what != "it")?;
         // The search opens the site as well. A browser as an app has to be opened by itself.
@@ -307,7 +328,7 @@ mod tests {
             ("open what's app", "WhatsApp"),
             ("Open YouTube and search for lofi music.", "https://www.youtube.com/results?search_query=lofi%20music"),
             ("search for red shoes on amazon", "https://www.amazon.in/s?k=red%20shoes"),
-            ("go back", "alt+left"),
+            ("go back", here("alt+left")),
             ("Pause the video.", "playpause"),
         ] {
             assert_eq!(told(said).as_deref(), Some(want), "{said}");

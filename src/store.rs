@@ -58,6 +58,30 @@ pub fn set_place(p: Option<(i32, i32)>) {
     change(|v| v["place"] = p.map_or(Value::Null, |(x, y)| json!([x, y])));
 }
 
+/// Whether the user has been through the first steps.
+#[cfg(target_os = "macos")]
+pub fn set_up() -> bool {
+    read()["set_up"] == true
+}
+
+#[cfg(target_os = "macos")]
+pub fn set_set_up(yes: bool) {
+    if set_up() != yes {
+        change(|v| v["set_up"] = json!(yes));
+    }
+}
+
+/// Which of the shortcuts the user chose.
+#[cfg(target_os = "macos")]
+pub fn keys() -> usize {
+    read()["keys"].as_u64().unwrap_or(0) as usize
+}
+
+#[cfg(target_os = "macos")]
+pub fn set_keys(n: usize) {
+    change(|v| v["keys"] = json!(n));
+}
+
 /// Whether the speech model is kept ready. "talks": false in meow.json saves its memory.
 pub fn talks() -> bool {
     read()["talks"] != false

@@ -66,7 +66,7 @@ fn command() -> Command {
     c
 }
 
-fn check_login() -> Result<(), String> {
+pub fn check_login() -> Result<(), String> {
     static OK: Mutex<bool> = Mutex::new(false);
     let mut ok = lock(&OK);
     if *ok {

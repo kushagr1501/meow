@@ -6,7 +6,7 @@ A pixel cat that operates your computer. Say or type what you want, and it opens
 
 <sub>The film is an animation of how Meow works, not a screen capture.</sub>
 
-Meow runs on Windows 11 and on Linux with X11. It is one Rust program of about 1.4 MB on Windows, and it uses the [Claude Code](https://code.claude.com/docs) installation you already have. Speech is turned into text on your own computer.
+Meow runs on Windows 11, on Linux with X11, and on macOS 14 or newer. It is one Rust program of about 1.5 MB on Windows, and it uses the [Claude Code](https://code.claude.com/docs) installation you already have. Speech is turned into text on your own computer.
 
 ## What you can say
 
@@ -23,44 +23,78 @@ Meow runs on Windows 11 and on Linux with X11. It is one Rust program of about 1
 
 ## Install
 
-You need [Rust](https://rustup.rs) and [Claude Code](https://code.claude.com/docs), signed in with `claude auth login`.
+The easy way: open [Claude Code](https://code.claude.com/docs), sign in and paste this.
+
+```text
+Install Meow on this computer from https://github.com/kushagr1501/meow
+Follow the INSTALL.md for my system, in the folder windows, linux or macos.
+Install anything that is missing, run the installer, then guide me through the rest.
+```
+
+Or by hand, with [Rust](https://rustup.rs) and Claude Code, signed in with `claude auth login`. Each installer builds Meow and puts it in place. The guides go through everything with pictures, and help if something does not work.
 
 ### Windows
+
+**[Installation guide for Windows](windows/INSTALL.md)**
 
 ```powershell
 git clone https://github.com/kushagr1501/meow
 cd meow
-cargo build --release
-powershell -ExecutionPolicy Bypass -File scripts\get-voice.ps1   # optional, about 690 MB
-.\target\release\meow.exe
+powershell -ExecutionPolicy Bypass -File windows\install.ps1 -Voice
 ```
 
 ### Linux
 
+**[Installation guide for Linux](linux/INSTALL.md)**
+
 Made for Ubuntu 24.04 or newer, in an X11 session. Wayland does not let programs see or operate other windows, so Meow can't work there.
 
 ```sh
-sudo apt install build-essential curl bzip2 ffmpeg xclip pulseaudio-utils
+sudo apt install git curl build-essential bzip2 ffmpeg xclip pulseaudio-utils
 git clone https://github.com/kushagr1501/meow
 cd meow
-cargo build --release
-scripts/get-voice.sh   # optional, about 690 MB
-linux/install.sh
+linux/install.sh --voice
 ```
 
-Without the voice files, everything works by typing.
+On both systems, the voice option fetches the speech files, about 690 MB. Without them, everything works by typing.
+
+### macOS
+
+**[Installation guide for the Mac](macos/INSTALL.md)**
+
+Needs macOS 14 or newer and Apple's command line tools (`xcode-select --install`).
+
+```sh
+git clone https://github.com/kushagr1501/meow
+cd meow
+macos/install.sh
+```
+
+Meow takes you through five steps, and ticks each one off by itself:
+
+1. **Sign in to Claude.** If Claude Code is missing, Meow offers to install it.
+2. **Let Meow click and type** (Accessibility)
+3. **Let Meow see the screen** (Screen & System Audio Recording). Newer versions of macOS don't list Meow here by themselves: press **+** and choose it. Meow restarts once after this.
+4. **Talk to Meow.** Optional: downloads the voice files (about 690 MB) and asks for the microphone.
+5. **Try the shortcut.** If another app already uses <kbd>Option</kbd> + <kbd>Space</kbd>, pick other keys here.
+
+You can close the steps at any time. They are in the menu of the cat in the menu bar.
+
+macOS gives its permissions to one build of Meow. After an update it wants them again, and Meow shows only the steps that are missing.
+
+To record the screen, Meow also needs ffmpeg: `brew install ffmpeg`.
 
 ## Use
 
 | | |
 | --- | --- |
-| <kbd>Alt</kbd> + <kbd>Space</kbd> | Open the bar |
+| <kbd>Alt</kbd> + <kbd>Space</kbd> (<kbd>Option</kbd> + <kbd>Space</kbd> on a Mac) | Open the bar |
 | Hold <kbd>Alt</kbd> + <kbd>Space</kbd> | Talk, and let go when you are done |
 | <kbd>Esc</kbd> twice | Stop whatever Meow is doing |
-| Right-click the cat | Model, usage, recording, log |
+| Right-click the cat (or click it in the menu bar of a Mac) | Model, usage, recording, log |
 | Drag the cat | Put the bar somewhere else |
 
-If another program has taken <kbd>Alt</kbd> + <kbd>Space</kbd>, Meow picks a different shortcut and shows it in the menu.
+If another program has taken <kbd>Alt</kbd> + <kbd>Space</kbd>, Meow picks a different shortcut and shows it in the menu. On a Mac it can't always tell: apps such as ChatGPT use the same one, so choose other keys in the last of the first steps, or change them in that app.
 
 ## How it works
 
@@ -82,7 +116,7 @@ Voice uses NVIDIA's Parakeet model through sherpa-onnx, in a separate process. I
 | `src/code.rs` | Coding jobs: copy, instruct, review, undo |
 | `src/ear.rs`, `src/voice.rs`, `src/sound.rs` | Speech to text, and guessing misheard names |
 | `src/bar.rs`, `src/cat.rs`, `src/draw.rs` | The bar and the cat |
-| `src/os/` | What differs between Windows and Linux |
+| `src/os/` | What differs between Windows, Linux and macOS |
 | `website/` | The website, and the page the film was made from |
 
 </details>
@@ -91,7 +125,7 @@ Voice uses NVIDIA's Parakeet model through sherpa-onnx, in a separate process. I
 
 This part is optional. It needs [OpenCode Go](https://opencode.ai/docs/console/go/) and DeepSeek Harness, with your Go key saved in it. New projects go to `Documents/Meow Projects`. For an existing one, name its folder: "fix the login bug in my shop project". Say "coding status", "stop coding" or "undo coding" at any time.
 
-It has been tested on Windows. On Linux it is untested.
+It has been tested on Windows. On Linux and macOS it is untested.
 
 ## Before you run it
 
@@ -101,7 +135,7 @@ Meow operates your real computer, and it is built to act rather than ask.
 - **Your screen is sent to the model** when a request needs one: to Anthropic, or to DeepSeek through OpenCode if you choose that model. Your voice never leaves the computer.
 - **Password managers:** Meow does nothing while one is in front.
 - **Coding jobs** can write only inside the project's folder, which DeepSeek Harness's sandbox enforces. They can still read other files and use the internet.
-- **Data** such as the settings and the log stays in a `data` folder next to the program.
+- **Data** such as the settings and the log stays in a `data` folder next to the program. On a Mac it is in `~/Library/Application Support/Meow`.
 
 Meow starts the unmodified Claude Code program with your own login and never sees your credentials. What it does counts toward your plan. Read Anthropic's [terms on authentication](https://code.claude.com/docs/en/legal-and-compliance) before you build a product on this.
 

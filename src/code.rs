@@ -132,7 +132,7 @@ fn allowed(dir: &Path) -> Result<(), String> {
     match dir.strip_prefix(&home) {
         Ok(rest) => {
             let parts: Vec<String> = rest.components().map(|c| c.as_os_str().to_string_lossy().to_lowercase()).collect();
-            let broad = ["desktop", "documents", "downloads", "onedrive", "pictures", "videos", "music", "library", "meow projects"];
+            let broad = ["desktop", "documents", "downloads", "onedrive", "pictures", "videos", "movies", "music", "library", "meow projects"];
             if parts.iter().any(|p| p.starts_with('.') || p == "appdata") {
                 return no("where programs keep their settings");
             }
@@ -142,7 +142,7 @@ fn allowed(dir: &Path) -> Result<(), String> {
         }
         Err(_) => {
             let low = dir.to_string_lossy().to_lowercase().replace('\\', "/");
-            let system = ["/windows", "/program files", "/programdata", "/users", "/usr", "/etc", "/bin", "/sbin", "/lib", "/boot", "/dev", "/proc", "/sys", "/var", "/root", "/home", "/snap", "/opt"];
+            let system = ["/windows", "/program files", "/programdata", "/users", "/usr", "/etc", "/bin", "/sbin", "/lib", "/boot", "/dev", "/proc", "/sys", "/var", "/root", "/home", "/snap", "/opt", "/private", "/system", "/applications", "/cores"];
             let low = low.split_once(':').map_or(low.as_str(), |(_, l)| l).to_string();
             if system.iter().any(|s| low.starts_with(s)) {
                 return no("part of the system");
@@ -538,6 +538,10 @@ mod tests {
         }
         #[cfg(windows)]
         for bad in [r"C:\", r"C:\Windows\System32", r"C:\Program Files\x", r"C:\Users\other\code"] {
+            assert!(allowed(Path::new(bad)).is_err(), "{bad}");
+        }
+        #[cfg(target_os = "macos")]
+        for bad in ["/", "/System/Library/x", "/Library/Fonts/x", "/Applications/Some.app/x", "/Users/someone-else/code", "/private/tmp/x"] {
             assert!(allowed(Path::new(bad)).is_err(), "{bad}");
         }
         assert!(allowed(&h.join("Desktop").join("my-site")).is_ok());

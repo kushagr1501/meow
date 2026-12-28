@@ -2,7 +2,7 @@
 use crate::cat::{self, Life, Mood};
 use crate::draw::{self, Canvas, Mask, DIM, GINGER, INK, WHITE};
 use crate::os::{self, Font, Point, Rect};
-use crate::state::{self, lock, News, View, LEVEL, VIEW};
+use crate::state::{self, lock, Card, News, View, LEVEL, VIEW};
 use crate::{act, agent, capture, log, voice};
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::Ordering::SeqCst;
@@ -119,6 +119,7 @@ fn kind(v: &View) -> u8 {
         View::Busy(_) => 2,
         View::Confirm(_) => 3,
         View::Reply(_) => 4,
+        View::Setup(_) => 5,
     }
 }
 
@@ -148,6 +149,53 @@ pub struct Field {
     pub from: usize,
     pub to: usize,
     pub line_tall: i32,
+}
+
+/// Where the parts of the first steps are, from the top left of the bar.
+pub struct Places {
+    pub tall: i32,
+    /// The middle of each step's line.
+    rows: Vec<i32>,
+    text: i32,
+    progress: i32,
+    pub buttons: Vec<Rect>,
+}
+
+pub fn places(card: &Card, fonts: [Font; 3], dpi: i32, wide: i32) -> Places {
+    let p = |n: i32| n * dpi / 96;
+    let (left, right) = (p(LEFT + 28), wide - p(LEFT));
+    let mut l = Places { tall: 0, rows: vec![], text: 0, progress: 0, buttons: vec![] };
+    let mut y = p(ROW + 12);
+    let about = |l: &mut Places, y: &mut i32| {
+        l.text = *y;
+        *y += draw::measure(&card.text, fonts[1], Some(right - left)).1 + p(12);
+        if card.progress.is_some() {
+            l.progress = *y + p(2);
+            *y += p(18);
+        }
+        let mut x = left;
+        for b in &card.buttons {
+            let w = draw::measure(b, fonts[1], None).0 + p(32);
+            l.buttons.push(Rect { left: x, top: *y, right: x + w, bottom: *y + p(34) });
+            x += w + p(10);
+        }
+        if !card.buttons.is_empty() {
+            *y += p(34 + 12);
+        }
+    };
+    for r in &card.rows {
+        l.rows.push(y + p(15));
+        y += p(30);
+        if r.now {
+            about(&mut l, &mut y);
+        }
+    }
+    if !card.rows.iter().any(|r| r.now) {
+        y += p(8);
+        about(&mut l, &mut y);
+    }
+    l.tall = y + p(14);
+    l
 }
 
 /// What painting needs to know besides what moves.
@@ -336,6 +384,43 @@ pub fn paint(s: &mut Stage, v: &View, f: &Field, how: &How) {
         }
         View::Confirm(_) => {
             text!("Just checking", font, none, |_| left, mid_i, left, right, 1.0, |_| GINGER);
+        }
+        View::Setup(card) => {
+            text!(&card.title, font, none, |_| left, mid_i, left, right, 1.0, |_| WHITE);
+            let far = mf as i32 + wide - (48.0 * k) as i32;
+            text!(&card.count, tiny, none, |w| far - w, mid_i, left, far, 0.9, |_| DIM);
+            let at = places(card, how.fonts, how.dpi, wide);
+            let (x, end) = (m + (LEFT as f32 * k) as i32, m + wide - (LEFT as f32 * k) as i32);
+            let inner = x + 28 * how.dpi / 96;
+            c.pill([x as f32, mf + row - 0.5, end as f32, mf + row + 0.5], 0.5, 0.12, |_| WHITE);
+            for (n, (r, y)) in card.rows.iter().zip(&at.rows).enumerate() {
+                let y = m + y;
+                let (ox, oy, half) = (x as f32 + 9.0 * k, y as f32, 9.0 * k);
+                let round = [ox - half, oy - half, ox + half, oy + half];
+                if r.done {
+                    c.pill(round, half, 0.16, |_| WHITE);
+                    let on = |dx: f32, dy: f32| [ox + dx * k, oy + dy * k];
+                    c.line(on(-3.6, 0.2), on(-1.0, 2.9), 1.7 * k, WHITE, 0.95);
+                    c.line(on(-1.0, 2.9), on(3.9, -2.9), 1.7 * k, WHITE, 0.95);
+                } else {
+                    if r.now { c.pill(round, half, 1.0, |_| GINGER) } else { c.pill(round, half, 0.08, |_| WHITE) }
+                    text!(&(n + 1).to_string(), tiny, none, |w| ox.round() as i32 - w / 2, y, x, end, 1.0, |_| if r.now { INK } else { DIM });
+                }
+                text!(r.name, small, none, |_| inner, y, inner, end, 1.0, |_| if r.now { WHITE } else { DIM });
+                text!(&r.note, tiny, none, |w| end - w, y, inner, end, 0.9, |_| DIM);
+            }
+            text!(&card.text, small, Some((end - inner, how.full)), |_| inner, m + at.text, inner, end, 0.4 + 0.6 * fade, |_| if card.rows.iter().any(|r| r.now) { DIM.map(|v| v + (1.0 - v) * 0.35) } else { WHITE });
+            if let Some(p) = card.progress {
+                let (y, w) = ((m + at.progress) as f32, (end - inner) as f32);
+                c.pill([inner as f32, y, end as f32, y + 6.0 * k], 3.0 * k, 0.12, |_| WHITE);
+                c.pill([inner as f32, y, inner as f32 + (w * p).max(6.0 * k), y + 6.0 * k], 3.0 * k, 1.0, |_| GINGER);
+            }
+            for (i, (b, r)) in card.buttons.iter().zip(&at.buttons).enumerate() {
+                let main = i == 0 && card.main;
+                let b4 = [(m + r.left) as f32, (m + r.top) as f32, (m + r.right) as f32, (m + r.bottom) as f32];
+                if main { c.pill(b4, 10.0 * k, 1.0, |_| GINGER) } else { c.pill(b4, 10.0 * k, 0.10, |_| WHITE) }
+                text!(b, small, none, |w| m + (r.left + r.right) / 2 - w / 2, m + (r.top + r.bottom) / 2, m, m + wide, 1.0, |_| if main { INK } else { WHITE });
+            }
         }
     }
     let x = 4.6 * k;
@@ -572,7 +657,7 @@ pub fn looks(dir: &str) {
             ("6", View::Busy("Looking".into()), "", "", true, None, Life { mood: Mood::Work, t: 5.2, ..cat }),
             ("7", View::Reply(String::new()), "", "The capital of Japan is Tokyo.", false, None, Life { mood: Mood::Done, t: 0.1, ..cat }),
             ("8", View::Reply(String::new()), "", long, false, None, Life { mood: Mood::Done, ..cat }),
-            ("9", View::Confirm(String::new()), "", "Send \u{201c}I will be late\u{201d} to Rahul on WhatsApp?", false, None, Life { mood: Mood::Ask, ..cat }),
+            ("9", View::Confirm(String::new()), "", "Delete \u{201c}old photos\u{201d} for good?", false, None, Life { mood: Mood::Ask, ..cat }),
             ("10", View::Input, "", "", false, Some(83), Life { still: 99.0, age: 5.0, film: true, ..cat }),
             ("11", View::Busy("Searching YouTube".into()), "", "", false, Some(83), Life { mood: Mood::Work, t: 0.6, age: 5.0, film: true, ..cat }),
             ("12", View::Reply(String::new()), "", "Recording the screen. Say or type \"stop recording\" to end it.", false, Some(1), Life { mood: Mood::Done, t: 0.1, age: 5.0, film: true, ..cat }),
@@ -588,9 +673,18 @@ pub fn looks(dir: &str) {
             let glow = if matches!(v, View::Confirm(_)) { 0.9 } else if chat { 0.75 } else { 0.0 };
             let mut s = Stage { age: 9.0, fresh: 9.0, open: 1.0, tall: full as f32, glow, cat, level: 0.5, wave: wave.clone(), body: body.into(), body_age: 9.0, ..Default::default() };
             let end = typed.encode_utf16().count();
-            paint(&mut s, &v, &Field { text: typed.into(), starts: vec![0], first: 0, shown: 1, from: end, to: end, line_tall: line_tall(fonts[0]) }, &How { fonts, dpi, wide, full, shortcut: "Alt+Space", recording, chat });
+            paint(&mut s, &v, &Field { text: typed.into(), starts: vec![0], first: 0, shown: 1, from: end, to: end, line_tall: line_tall(fonts[0]) }, &How { fonts, dpi, wide, full, shortcut: if cfg!(target_os = "macos") { "Option+Space" } else { "Alt+Space" }, recording, chat });
             let c = s.canvas.as_mut().unwrap();
             save(name, c.w, c.h, c.rgba());
+        }
+        #[cfg(target_os = "macos")]
+        for (n, card) in os::setup::samples().into_iter().enumerate() {
+            let wide = WIDE * dpi / 96;
+            let full = places(&card, fonts, dpi, wide).tall;
+            let mut s = Stage { age: 9.0, fresh: 9.0, open: 1.0, tall: full as f32, cat, ..Default::default() };
+            paint(&mut s, &View::Setup(card), &Field { text: String::new(), starts: vec![0], first: 0, shown: 1, from: 0, to: 0, line_tall: line_tall(fonts[0]) }, &How { fonts, dpi, wide, full, shortcut: "Option+Space", recording: None, chat: false });
+            let c = s.canvas.as_mut().unwrap();
+            save(&format!("setup{}", n + 1), c.w, c.h, c.rgba());
         }
         let mut c = Canvas::new(cat::W as i32, cat::H as i32).unwrap();
         c.clear();

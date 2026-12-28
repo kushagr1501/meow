@@ -160,6 +160,14 @@ pub fn warm() {
     std::thread::spawn(|| tell("warm", true));
 }
 
+/// The voice files are there now. The listening process looks for them only once.
+#[cfg(target_os = "macos")]
+pub fn renew() {
+    if !chatting() {
+        *lock(&EAR) = None;
+    }
+}
+
 /// `hold`: one sentence, until `finish`. Otherwise voice mode, until `cancel`.
 pub fn listen(hold: bool) {
     tell("cancel", false);

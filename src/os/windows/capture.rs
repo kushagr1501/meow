@@ -60,6 +60,11 @@ pub fn pixels(r: RECT) -> Result<Vec<u8>, String> {
     }
 }
 
+/// The same for a file: width, height and pixels.
+pub fn picture(r: RECT) -> Result<(i32, i32, Vec<u8>), String> {
+    pixels(r).map(|px| (r.right - r.left, r.bottom - r.top, px))
+}
+
 /// Puts a picture on the clipboard.
 pub fn copy_picture(w: i32, h: i32, px: &[u8], _file: &Path) -> bool {
     let head = head(w, h);

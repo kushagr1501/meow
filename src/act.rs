@@ -58,7 +58,7 @@ fn belongs(h: Win, app: &str) -> bool {
         return false;
     }
     let program = screen::program(h).to_lowercase();
-    screen::title(h).to_lowercase().contains(app) || (program.len() > 2 && app.split(' ').any(|w| w == program))
+    screen::title(h).to_lowercase().contains(app) || (program.len() > 2 && (app == program || app.split(' ').any(|w| w == program)))
 }
 
 /// Waits for a window that opens. One that opens behind the others is brought forward if its title has `name`.
@@ -133,7 +133,7 @@ fn wait_for_page(before: Win) {
     }
 }
 
-pub const BROWSERS: [&str; 8] = ["chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "arc", "zen"];
+pub const BROWSERS: [&str; 9] = ["chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "arc", "zen", "safari"];
 
 fn middle(h: Win) -> Point {
     os::place(h).map_or(Point::default(), |r| Point { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 })
@@ -195,14 +195,14 @@ fn find(ui: &Ui, a: &Value, look: &Look) -> Result<(Point, String), String> {
 
 fn is_terminal(program: &str) -> bool {
     ["cmd", "powershell", "pwsh", "windowsterminal", "wsl", "bash", "mintty", "conhost", "openconsole", "alacritty", "wezterm-gui",
-     "gnome-terminal", "gnome-terminal-server", "ptyxis", "kgx", "konsole", "xterm", "xfce4-terminal", "mate-terminal", "tilix", "terminator", "kitty", "foot", "ghostty", "terminal", "iterm2"].contains(&program)
+     "gnome-terminal", "gnome-terminal-server", "ptyxis", "kgx", "konsole", "xterm", "xfce4-terminal", "mate-terminal", "tilix", "terminator", "kitty", "foot", "ghostty", "terminal", "iterm2", "warp"].contains(&program)
 }
 
 /// A command that destroys something, or that runs code straight from the internet.
 pub fn is_destructive(command: &str) -> bool {
     let c = format!(" {} ", command.to_lowercase().replace(['\n', ';', '&', '|', '('], " "));
     [" rm ", " del ", " erase ", " rd ", " rmdir ", " ri ", " remove-", " format ", " format-", " diskpart", " shutdown", " reg delete", " clear-", " cipher /w", " vssadmin", " iex ", " invoke-expression",
-     " reset --hard", " clean -f", " push -f", " push --force", " drop table", " drop database", " mkfs", " dd if="]
+     " reset --hard", " clean -f", " push -f", " push --force", " drop table", " drop database", " mkfs", " dd if=", " diskutil erase", " diskutil partition"]
         .iter()
         .any(|w| c.contains(w))
 }
@@ -212,7 +212,18 @@ pub fn is_final(name: &str) -> bool {
     const WORDS: [&str; 12] = ["delete", "erase", "wipe", "pay", "buy", "purchase", "checkout", "transfer", "donate", "withdraw", "uninstall", "format"];
     let n = name.to_lowercase();
     // Long names are content, such as a mail in a list, not buttons.
-    n.split_whitespace().count() <= 6 && (n.contains("place order") || n.contains("place your order") || n.contains("empty recycle bin") || n.split(|c: char| !c.is_alphanumeric()).any(|w| WORDS.contains(&w)))
+    n.split_whitespace().count() <= 6 && (n.contains("place order") || n.contains("place your order") || n.contains("empty recycle bin") || n.contains("empty trash") || n.contains("empty bin") || n.split(|c: char| !c.is_alphanumeric()).any(|w| WORDS.contains(&w)))
+}
+
+/// Keys that delete without a way back. On a Mac, Cmd with Delete only moves things to the Trash, and one more key empties it.
+fn deletes_for_good(keys: &str) -> bool {
+    let k: Vec<&str> = keys.split('+').collect();
+    let has = |any: &[&str]| k.iter().any(|x| any.contains(x));
+    let delete = has(&["delete", "del", "backspace"]);
+    if cfg!(target_os = "macos") {
+        return delete && has(&["cmd", "command", "meta", "win", "super"]) && has(&["shift", "alt", "option", "opt"]);
+    }
+    keys == "shift+delete" || keys == "shift+del"
 }
 
 /// Only what cannot be taken back needs a yes: deleting for good, paying, and destructive commands.
@@ -236,7 +247,7 @@ fn risk(ui: &Ui, a: &Value, p: Option<Point>, name: &str) -> Option<String> {
         }
         "key" => {
             let k = a["keys"].as_str()?.to_lowercase().replace(' ', "");
-            (k == "shift+delete" || k == "shift+del").then(|| format!("Delete for good in {place}?"))
+            deletes_for_good(&k).then(|| format!("Delete for good in {place}?"))
         }
         _ => None,
     }
@@ -367,7 +378,7 @@ mod tests {
 
     #[test]
     fn asks_only_for_what_is_final() {
-        for n in ["Buy now", "Delete file", "Place order", "Pay ₹500", "Empty Recycle Bin"] {
+        for n in ["Buy now", "Delete file", "Place order", "Pay ₹500", "Empty Recycle Bin", "Empty Trash…"] {
             assert!(is_final(n), "{n}");
         }
         for n in ["Send", "Post", "Publish", "Sender", "Seven", "Borders", "Accept all", "Sort order", "Submit", "Reply", "Notes about how to delete an old account from the site", "Settings"] {
@@ -379,6 +390,12 @@ mod tests {
         for c in ["dir", "npm run format", "git status", "echo hello", "cargo build --release"] {
             assert!(!is_destructive(c) || c.contains("format"), "{c}");
         }
+    }
+
+    #[test]
+    fn knows_keys_that_delete_for_good() {
+        let (good, fine) = if cfg!(target_os = "macos") { (["cmd+shift+delete", "option+cmd+backspace"], ["cmd+delete", "delete"]) } else { (["shift+delete", "shift+del"], ["delete", "ctrl+delete"]) };
+        assert!(good.iter().all(|k| deletes_for_good(k)) && !fine.iter().any(|k| deletes_for_good(k)));
     }
 
     #[test]

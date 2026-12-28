@@ -40,7 +40,8 @@ impl Look {
 pub fn is_private(program: &str, title: &str) -> bool {
     const APPS: [&str; 9] = ["1password", "bitwarden", "keepass", "keepassxc", "dashlane", "lastpass", "enpass", "nordpass", "protonpass"];
     let (p, t) = (program.replace([' ', '-'], ""), title.to_lowercase().replace([' ', '-'], ""));
-    APPS.iter().any(|a| p.contains(a) || t.contains(a))
+    // Apple's own have names that other windows may have in their title.
+    ["passwords", "keychainaccess"].contains(&p.as_str()) || APPS.iter().any(|a| p.contains(a) || t.contains(a))
 }
 
 pub fn capital(s: &str) -> String {
@@ -81,7 +82,7 @@ pub fn address(ui: &Ui) -> Option<String> {
     let front = os::front();
     let read = |h: Win| {
         let f = os::controls(ui, h, os::area_of(h)?);
-        let known = |c: &Control| { let n = c.name.to_lowercase(); n.contains("address") || n.contains("search or enter") };
+        let known = |c: &Control| { let n = c.name.to_lowercase(); n.contains("address") || n.contains("search or enter") || n.contains("smart search") };
         f.controls.iter().zip(f.values).find(|(c, v)| c.kind == "field" && known(c) && v.contains('.')).map(|(_, v)| v)
     };
     // A small bubble of the browser, such as "Restore pages", may be in front of its window.

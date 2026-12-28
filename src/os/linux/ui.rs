@@ -5,6 +5,7 @@ use super::text::breaks;
 use super::{fonts, front, measure, title, Font, Point, Rect, Win};
 use crate::bar::{self, *};
 use crate::draw::{write, Canvas, DIM, GINGER, WHITE};
+use crate::edit::Edit;
 use crate::state::{self, lock, View, VIEW};
 use crate::{act, agent, capture, log, store, voice};
 use std::os::fd::AsRawFd;
@@ -34,63 +35,6 @@ const LOCKS: [u16; 4] = [0, 2, 16, 18];
 fn build() -> u32 {
     let made = std::env::current_exe().and_then(std::fs::metadata).and_then(|m| m.modified()).ok();
     made.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(1, |d| d.as_secs() as u32)
-}
-
-/// What is typed, as a text with a caret. Places are in bytes.
-#[derive(Default)]
-struct Edit {
-    text: String,
-    at: usize,
-    /// The other end of the selection.
-    from: usize,
-    /// The first line that shows.
-    first: usize,
-}
-
-impl Edit {
-    fn set(&mut self, t: &str) {
-        *self = Edit { text: t.into(), at: t.len(), from: t.len(), first: 0 };
-    }
-
-    fn chosen(&self) -> (usize, usize) {
-        (self.at.min(self.from), self.at.max(self.from))
-    }
-
-    fn insert(&mut self, t: &str) {
-        let (a, b) = self.chosen();
-        let room = 3000usize.saturating_sub(self.text.chars().count() - self.text[a..b].chars().count());
-        let t: String = t.chars().filter(|c| !c.is_control() || *c == '\n').take(room).collect();
-        self.text.replace_range(a..b, &t);
-        (self.at, self.from) = (a + t.len(), a + t.len());
-    }
-
-    fn step(&self, forward: bool, word: bool) -> usize {
-        let one = |i: usize| if forward { self.text[i..].chars().next().map_or(i, |c| i + c.len_utf8()) } else { self.text[..i].chars().next_back().map_or(i, |c| i - c.len_utf8()) };
-        let mut i = one(self.at);
-        // Words end where a space begins.
-        let edge = |i: usize| {
-            let (l, r) = (self.text[..i].chars().next_back(), self.text[i..].chars().next());
-            l.is_none_or(char::is_whitespace) && r.is_some_and(|c| !c.is_whitespace())
-        };
-        while word && i > 0 && i < self.text.len() && !edge(i) {
-            i = one(i);
-        }
-        i
-    }
-
-    fn go(&mut self, to: usize, select: bool) {
-        self.at = to;
-        if !select {
-            self.from = to;
-        }
-    }
-
-    fn erase(&mut self, forward: bool, word: bool) {
-        if self.at == self.from {
-            self.from = self.step(forward, word);
-        }
-        self.insert("");
-    }
 }
 
 struct Line {
@@ -1136,22 +1080,6 @@ pub fn start() -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn edits_like_any_field() {
-        let mut e = Edit::default();
-        e.insert("open café now");
-        e.erase(false, true);
-        assert_eq!((e.text.as_str(), e.at), ("open café ", 11));
-        let to = e.step(false, true);
-        e.go(to, true);
-        assert_eq!(e.chosen(), (5, 11));
-        e.insert("₹5");
-        assert_eq!((e.text.as_str(), e.at), ("open ₹5", 9));
-        e.go(0, false);
-        e.erase(true, false);
-        assert_eq!(e.text, "pen ₹5");
-    }
 
     #[test]
     fn signs_are_characters() {

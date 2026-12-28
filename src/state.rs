@@ -15,6 +15,30 @@ pub enum News {
     Talking,
 }
 
+/// The first steps with Meow, as a list.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[derive(Clone, PartialEq)]
+pub struct Card {
+    pub title: String,
+    pub count: String,
+    pub rows: Vec<Row>,
+    /// About the step that is next, or at the end if there is none.
+    pub text: String,
+    pub progress: Option<f32>,
+    pub buttons: Vec<String>,
+    /// Whether the first button is what one would do next.
+    pub main: bool,
+}
+
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[derive(Clone, PartialEq)]
+pub struct Row {
+    pub name: &'static str,
+    pub note: String,
+    pub done: bool,
+    pub now: bool,
+}
+
 #[derive(Clone, PartialEq)]
 pub enum View {
     Input,
@@ -23,6 +47,8 @@ pub enum View {
     Busy(String),
     Confirm(String),
     Reply(String),
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    Setup(Card),
 }
 
 pub static VIEW: Mutex<View> = Mutex::new(View::Input);

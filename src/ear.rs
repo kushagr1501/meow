@@ -46,7 +46,7 @@ pub fn folder() -> PathBuf {
     if let (true, Some(d)) = (cfg!(debug_assertions), std::env::var_os("MEOW_VOICE")) {
         return d.into();
     }
-    std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.join("voice"))).unwrap_or_default()
+    os::voice_dir()
 }
 
 impl Engine {
@@ -205,7 +205,7 @@ fn livelier(names: &[String]) -> Option<(Mic, String)> {
 }
 
 fn silent(name: &str) -> String {
-    format!("No sound is coming from your microphone: {name}. Plug in your headset, or turn the microphone on: many laptops have a microphone key.")
+    format!("No sound is coming from your microphone: {name}. Plug in your headset, or turn the microphone on: many laptops have a microphone key.{}", if cfg!(target_os = "macos") { " On a Mac, also check System Settings, Privacy & Security, Microphone." } else { "" })
 }
 
 /// Tells what may be speech from the noise of the room, by how loud it is. Only a hint: the model has the last word.

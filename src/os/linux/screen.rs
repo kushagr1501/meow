@@ -269,6 +269,11 @@ pub fn pixels(r: Rect) -> Result<Vec<u8>, String> {
     Ok(px)
 }
 
+/// The same for a file: width, height and pixels.
+pub fn picture(r: Rect) -> Result<(i32, i32, Vec<u8>), String> {
+    pixels(r).map(|px| (r.right - r.left, r.bottom - r.top, px))
+}
+
 /// A part of the screen, made smaller.
 pub fn grab(area: Rect, sw: i32, sh: i32) -> Result<Vec<u8>, String> {
     let (w, h) = ((area.right - area.left) as usize, (area.bottom - area.top) as usize);

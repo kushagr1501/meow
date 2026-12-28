@@ -14,6 +14,8 @@ mod code;
 mod draw;
 mod dsh;
 mod ear;
+#[cfg(not(windows))]
+mod edit;
 mod instant;
 mod log;
 mod os;
@@ -26,6 +28,11 @@ mod voice;
 fn main() {
     if std::env::args().nth(1).as_deref() == Some("--ear") {
         return ear::run();
+    }
+    // Asked by the first steps: macOS tells a program only what was allowed when it started.
+    #[cfg(target_os = "macos")]
+    if std::env::args().nth(1).as_deref() == Some("--may-see") {
+        std::process::exit(!os::may_see() as i32);
     }
     #[cfg(debug_assertions)]
     if std::env::args().nth(1).as_deref() == Some("--bench") {

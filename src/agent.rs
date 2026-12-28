@@ -64,7 +64,12 @@ static AHEAD: Mutex<Option<(Look, isize, String, Instant)>> = Mutex::new(None);
 /// What was done without Claude, who has to know of it for the next request.
 static UNTOLD: Mutex<Vec<String>> = Mutex::new(vec![]);
 pub fn system() -> String {
-    SYSTEM.replace("{OS}", os::NAME)
+    let s = SYSTEM.replace("{OS}", os::NAME);
+    if !cfg!(target_os = "macos") {
+        return s;
+    }
+    // Without this it reaches for Ctrl, as on the other systems.
+    s.replace("\"keys\":\"ctrl+s\"", "\"keys\":\"cmd+s\"").replace("\nBe quick:\n", "\nThis is a Mac. Keys are cmd, option, ctrl, shift, and \"delete\" deletes to the left. Shortcuts use cmd: cmd+c, cmd+v, cmd+t, cmd+l for the address, cmd+q to quit an app, cmd+space for Spotlight. The menus at the top of the screen belong to the app in front: click one by name, and its lines are in the next message. A window's title may be only the name of its app.\n\nBe quick:\n")
 }
 
 static BEFORE: Mutex<Vec<(String, String)>> = Mutex::new(vec![]);
@@ -451,6 +456,11 @@ fn work(task: &mut String, began: Instant, spoken: bool, open_mic: bool, goes_on
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_mac_is_told_of_its_keys() {
+        assert_eq!(system().contains("cmd+s") && system().contains("This is a Mac") && !system().contains("ctrl+s"), cfg!(target_os = "macos"));
+    }
 
     #[test]
     fn finds_the_object() {
