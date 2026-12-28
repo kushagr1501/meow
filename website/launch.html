@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Meow launch film</title><meta name="viewport" content="width=device-width">
+<link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&family=Instrument+Sans:wght@500;600&display=swap" rel="stylesheet">
+<style>body{margin:0;background:#cdb48a;display:grid;place-items:center;min-height:100vh}canvas{width:min(100vw,177vh);display:block}</style></head>
+<body><canvas id="c" width="1280" height="720"></canvas>
+<script src="cat.js"></script>
+<script>
+// The launch film, in one take. show(t) paints the picture at t seconds, so it can be played here or saved frame by frame.
+const g = document.getElementById("c").getContext("2d"), LONG = 14.8;
+const C = { key: "#fbeacb", edge: "#ab8f68", ink: "#3a1428", cat: "#fe7e56", teal: "#12252d", line: "#35525c", cream: "#faf2e6", mist: "#9db4ba", grey: "#7c6a6c" };
+const HEAD = '"Familjen Grotesk"', TEXT = '"Instrument Sans"';
+const span = (t, a, b) => Math.min(1, Math.max(0, (t - a) / (b - a))), ease = u => 1 - (1 - span(u, 0, 1)) ** 4, both = u => u < .5 ? 8 * u ** 4 : 1 - (2 - 2 * u) ** 4 / 2, mix = (a, b, u) => a + (b - a) * u;
+const box = (x, y, w, h, r, f, s, lw = 2) => { g.beginPath(); g.roundRect(x, y, w, h, r); if (f) { g.fillStyle = f; g.fill(); } if (s) { g.strokeStyle = s; g.lineWidth = lw; g.stroke(); } };
+const disc = (x, y, r, f) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = f; g.fill(); };
+const write = (s, x, y, size, color, { font = TEXT, weight = 500, align = "left", tight = 0 } = {}) => { g.font = `${weight} ${size}px ${font}`; g.letterSpacing = size * tight + "px"; g.textAlign = align; g.fillStyle = color; g.fillText(s, x, y); };
+const big = { font: HEAD, weight: 700, tight: -.045 };
+const clip = (x, y, w, h, r, f) => { g.save(); g.beginPath(); g.roundRect(x, y, w, h, r); g.clip(); f(); g.restore(); };
+// The cat is painted small once and then enlarged, so that it can have any size.
+const pix = Object.assign(document.createElement("canvas"), { width: Cat.W, height: Cat.H });
+const cat = (life, x, y, cell) => { const c = pix.getContext("2d"); c.clearRect(0, 0, 99, 99); Cat.draw(c, life, 0, 0, 1, C.cream); g.imageSmoothingEnabled = false; g.drawImage(pix, x, y, Cat.W * cell, Cat.H * cell); };
+
+// What is said, when, when it is done, and what Meow answers.
+const said = [
+  { text: "open youtube", from: .7, done: 1.75, reply: "Opened YouTube." },
+  { text: "search lofi beats", from: 3.5, done: 4.75, reply: "Searched YouTube for lofi beats." },
+  { text: "scroll down", from: 6.1, done: 6.95, reply: "Scrolled down." },
+  { text: "take a screenshot", from: 8.05, done: 9.15, reply: "Saved the screenshot." },
+  { text: "open it", from: 10.2, done: 10.95, reply: "Here it is." },
+];
+const [YT, FIND, DOWN, SHOT, OPEN] = said.map(s => s.done), GROW = 12.1;
+
+function wall() {
+  g.fillStyle = "#f6b98a"; g.fillRect(0, 0, 1280, 720);
+  g.fillStyle = "#f9cfa0"; g.fillRect(0, 250, 1280, 470);
+  disc(905, 330, 118, "#fbeacb");
+  for (const [y, h, f, k, c] of [[400, 60, .0052, 0, "#e98a63"], [470, 52, .0071, 2, "#b8566a"], [545, 46, .0058, 4, "#6d2f4f"], [620, 34, .0083, 1, "#3a1428"]]) {
+    g.beginPath(); g.moveTo(0, 720);
+    for (let x = 0; x <= 1280; x += 8) g.lineTo(x, y + h * Math.sin(x * f + k) + h * .35 * Math.sin(x * f * 2.7 + k * 3));
+    g.lineTo(1280, 720); g.fillStyle = c; g.fill();
+  }
+  [["Pictures", "#fe7e56"], ["Projects", "#2f5966"], ["Notes", "#fbeacb"]].forEach(([n, c], i) => {
+    const y = 34 + i * 104; box(38, y, 26, 14, 4, c); box(38, y + 7, 54, 41, 6, c); g.fillStyle = "#ffffff30"; g.fillRect(38, y + 15, 54, 4);
+    write(n, 65, y + 70, 15, C.ink, { align: "center", weight: 600 });
+  });
+}
+function tasks() {
+  g.fillStyle = "#fbeacb"; g.fillRect(0, 674, 1280, 46);
+  ["#3a1428", "#2f5966", "#fe7e56", "#f2b64f", "#845462"].forEach((c, i) => { const x = 536 + i * 44; box(x, 682, 30, 30, 8, c); if (i === 1) disc(x + 15, 697, 7, "#fbeacb"); if (i === 0) for (const j of [0, 1, 2, 3]) box(x + 7 + j % 2 * 9, 689 + (j >> 1) * 9, 7, 7, 1.5, "#fbeacb"); });
+  write("9:41", 1254, 702, 16, C.ink, { align: "right", weight: 600 });
+}
+
+// Pictures for the videos.
+function thumb(kind, x, y, w, h) {
+  clip(x, y, w, h, 10, () => {
+    g.translate(x, y); g.scale(w / 160, h / 90);
+    const rect = (c, ...r) => { g.fillStyle = c; g.fillRect(...r); };
+    if (kind === 0) { rect("#1d2b4a", 0, 0, 160, 90); rect("#f2b64f", 98, 12, 46, 40); rect("#1d2b4a", 119, 12, 3, 40); rect("#845462", 0, 72, 160, 18); cat(Cat.life({ mood: "sleep", age: 3 }), 18, 13, 1.55); }
+    if (kind === 1) { rect("#2f5966", 0, 0, 160, 90); for (let i = 0; i < 26; i++) rect("#9db4ba", i * 37 % 160, i * 53 % 80, 1.6, 11); rect("#12252d", 0, 74, 160, 16); disc(116, 66, 9, "#fbeacb"); rect("#fbeacb", 107, 58, 18, 8); }
+    if (kind === 2) { rect("#fe7e56", 0, 0, 160, 90); disc(80, 45, 36, "#1e1a24"); for (const r of [29, 23]) { g.beginPath(); g.arc(80, 45, r, 0, 7); g.strokeStyle = "#4a4452"; g.lineWidth = 1.5; g.stroke(); } disc(80, 45, 12, "#fbeacb"); disc(80, 45, 2.5, "#1e1a24"); }
+    if (kind === 3) { rect("#4a1c33", 0, 0, 160, 90); disc(128, 22, 11, "#fbeacb"); [30, 52, 40, 62, 36, 48].forEach((k, i) => { rect("#1e1a24", 6 + i * 25, 90 - k, 22, k); for (let j = 0; j < 8; j++) if ((i * 5 + j * 3) % 4) rect("#f2b64f", 10 + i * 25 + j % 2 * 8, 96 - k + (j >> 1) * 11, 5, 5); }); }
+    if (kind === 4) { rect("#f2b64f", 0, 0, 160, 90); disc(80, 100, 62, "#b8423a"); disc(80, 100, 48, "#e98a63"); disc(80, 100, 34, "#fbeacb"); }
+    if (kind === 5) { rect("#e2b494", 0, 0, 160, 90); rect("#3a1428", 30, 20, 100, 52); for (let i = 0; i < 24; i++) rect(i === 9 ? "#fe7e56" : "#fbeacb", 36 + i % 8 * 11.4, 26 + (i >> 3) * 14, 9, 11); }
+  });
+}
+const home = [[5, "I built a keyboard out of a door", "Wood & Wire"], [3, "Night train to Mumbai, no talking", "Slow Rails"], [4, "The 10 minute dal, no shortcuts", "Amma’s Stove"], [2, "How a record player hears", "Small Machines"], [1, "Monsoon sounds for sleeping", "Rain Room"], [0, "Why your cat sits on your laptop", "Cat Facts, Mostly"]];
+const found = [[0, "lofi beats to pet your cat to", "Paw Tape", "3.1M views, 2 years ago"], [1, "rainy window lofi for late work", "Rain Room", "840K views, 8 months ago"], [2, "lofi on vinyl, side B", "Small Machines", "212K views, 3 weeks ago"], [3, "city lights lofi, 3 hours", "Slow Rails", "1.4M views, 1 year ago"], [4, "sunrise lofi for early people", "Paw Tape", "96K views, 5 days ago"], [5, "typing sounds and lofi", "Wood & Wire", "450K views, 1 year ago"]];
+
+// The browser, 1040 wide. The page is what it shows t seconds into the film.
+function browser(t) {
+  const x = 120, y = 26, w = 1040, h = 622, query = t > FIND ? "lofi beats".slice(0, Math.floor((t - FIND) / .022)) : "", list = t > FIND + .4;
+  g.save(); g.shadowColor = "#3a142890"; g.shadowBlur = 36; g.shadowOffsetY = 14; box(x, y, w, h, 14, "#fff"); g.restore();
+  clip(x, y, w, h, 14, () => {
+    g.fillStyle = "#ead9b9"; g.fillRect(x, y, w, 40); box(x + 12, y + 8, 236, 44, 10, "#fffaf0");
+    box(x + 24, y + 16, 20, 15, 4, C.cat); write(list ? "lofi beats, YouTube" : "YouTube", x + 52, y + 29, 14, C.ink);
+    ["–", "□", "×"].forEach((s, i) => write(s, x + w - 112 + i * 40, y + 27, 18, C.ink, { align: "center" }));
+    g.fillStyle = "#fffaf0"; g.fillRect(x, y + 40, w, 42); write("←   →   ↻", x + 20, y + 67, 17, C.grey);
+    box(x + 108, y + 46, w - 190, 30, 15, "#f0e2c6"); write(list ? "youtube.com/results?search_query=lofi+beats" : "youtube.com", x + 126, y + 66, 15, C.ink); disc(x + w - 42, y + 61, 13, "#845462");
+    g.fillStyle = "#fff"; g.fillRect(x, y + 82, w, h);
+    const top = y + 140;
+    clip(x, top, w, h, 0, () => {
+      if (list) {
+        const u = ease(span(t, FIND + .4, FIND + .85)), off = 372 * both(span(t, DOWN, DOWN + .55)); g.globalAlpha = u;
+        found.forEach(([k, name, by, views], i) => { const v = top + 14 + i * 186 - off + (1 - u) * 26; thumb(k, x + 74, v, 302, 170); box(x + 326, v + 143, 42, 20, 4, "#1e1a24d0"); write(["2:04:11", "58:20", "41:37", "3:00:02", "1:12:45", "36:08"][i], x + 347, v + 158, 11, "#fff", { align: "center" }); write(name, x + 400, v + 30, 25, C.ink, { weight: 600, tight: -.01 }); write(views, x + 400, v + 57, 15, C.grey); disc(x + 412, v + 88, 12, ["#fe7e56", "#2f5966", "#f2b64f"][i % 3]); write(by, x + 434, v + 93, 16, C.grey); });
+      } else {
+        const u = ease(span(t, YT + .3, YT + .75)); g.globalAlpha = u * (1 - span(t, FIND + .28, FIND + .4));
+        home.forEach(([k, name, by], i) => { const a = x + 84 + i % 3 * 314, v = top + 16 + (i >> 1 > 0 && i > 2 ? 254 : 0) + (1 - u) * 30; thumb(k, a, v, 296, 167); disc(a + 15, v + 192, 14, ["#845462", "#fe7e56", "#2f5966"][i % 3]); write(name, a + 40, v + 190, 16.5, C.ink, { weight: 600 }); write(by, a + 40, v + 212, 14, C.grey); });
+      }
+      g.globalAlpha = 1;
+    });
+    g.fillStyle = "#fff"; g.fillRect(x, y + 82, w, 58);
+    for (const i of [0, 1, 2]) { g.fillStyle = C.ink; g.fillRect(x + 24, y + 103 + i * 7, 20, 2.5); }
+    box(x + 62, y + 100, 32, 22, 6, C.cat); g.beginPath(); g.moveTo(x + 74, y + 105); g.lineTo(x + 85, y + 111); g.lineTo(x + 74, y + 117); g.fillStyle = "#fff"; g.fill();
+    write("YouTube", x + 101, y + 119, 22, C.ink, { weight: 600, tight: -.04 });
+    box(x + 300, y + 93, 440, 36, 18, "#fff", query && !list ? C.cat : "#d9c9b4", query && !list ? 2.5 : 1.5); write(query || "Search", x + 320, y + 117, 16, query ? C.ink : C.grey);
+    g.beginPath(); g.arc(x + 712, y + 110, 6.5, 0, 7); g.moveTo(x + 717, y + 115); g.lineTo(x + 723, y + 121); g.strokeStyle = C.ink; g.lineWidth = 2; g.stroke(); disc(x + w - 42, y + 111, 15, "#2f5966");
+  });
+}
+// The screen without the bar, which is what a screenshot by Meow shows.
+const screen = t => { wall(); if (t > YT) { const u = ease(span(t, YT, YT + .45)); g.save(); g.globalAlpha = Math.min(1, u * 1.6); g.translate(640, 697); g.scale(mix(.5, 1, u), mix(.35, 1, u)); g.translate(-640, -697); browser(t); g.restore(); } tasks(); };
+const picture = (x, y, w) => { const a = g.globalAlpha; clip(x, y, w, w * 9 / 16, 6, () => { g.globalAlpha = a; g.translate(x, y); g.scale(w / 1280, w / 1280); screen(SHOT - .01); }); };
+
+function viewer(u) {
+  const e = ease(u), w = 830, x = 225, y = 48 + (1 - e) * 60;
+  g.save(); g.globalAlpha = Math.min(1, e * 1.5);
+  g.save(); g.shadowColor = "#1e0a14c0"; g.shadowBlur = 46; g.shadowOffsetY = 16; box(x, y, w, 500, 14, "#241420"); g.restore();
+  write("Meow 9.41.png", x + 20, y + 28, 16, C.cream); ["–", "□", "×"].forEach((s, i) => write(s, x + w - 102 + i * 38, y + 27, 18, C.cream, { align: "center" }));
+  picture(x + 22, y + 44, w - 44); g.restore();
+}
+
+// Sound waves, higher while somebody speaks.
+function waves(x, y, k, loud, t) {
+  for (let i = 0; i < 11; i++) { const h = (4 + 22 * loud * Math.abs(Math.sin(t * 9 + i * 1.9) * Math.sin(t * 4.3 + i * .8)) * (1 - Math.abs(i - 5) / 7)) * k; box(x + i * 8 * k, y - h / 2, 4 * k, h, 2 * k, C.cat); }
+}
+// The bar. At m = 1 it fills the whole picture.
+function bar(t, m) {
+  const x = mix(300, -30, m), y = mix(584, -30, m), w = mix(680, 1340, m), h = mix(72, 780, m), cell = mix(3, 11.4, m), end = t > GROW;
+  g.save(); g.shadowColor = "#1e0a14c0"; g.shadowBlur = 28; g.shadowOffsetY = 12; box(x, y, w, h, mix(22, 40, m), C.teal); g.restore();
+  box(x, y, w, h, mix(22, 40, m), null, C.cat, 3);
+  const now = said.findLast(s => t >= s.from - .25), s = now && t - now.from, each = .062;
+  const talking = now && !end && s > -.2 && s < now.text.length * each + .1, busy = now && !end && t > now.from + now.text.length * each + .25 && t < now.done + .12, glad = now && t >= now.done && t < now.done + 1.3;
+  const life = end ? (t > GROW + 1.1 ? Cat.life({ mood: "done", t: Math.min(t - GROW - 1.1, 1.7), age: 9 }) : Cat.life({ age: 3, look: [1, -.2] }))
+    : t < .45 ? Cat.life({ age: 3, look: [.9, .1] })
+    : busy ? Cat.life({ mood: "work", t: t - now.done + 1, age: 9 }) : glad ? Cat.life({ mood: "done", t: t - now.done, age: 9 }) : Cat.life({ mood: "listen", age: 3, level: talking ? Math.abs(Math.sin(t * 9)) : 0, look: [.3, .2] });
+  const cx = mix(310, 22, m), cy = mix(651, 722, m) - Cat.H * cell;
+  if (!end) {
+    // Whole words appear, the way speech arrives.
+    const heard = now ? now.text.split(" ").filter((_, i, a) => s >= a.slice(0, i + 1).join(" ").length * each).join(" ") : "";
+    const reply = now && t > now.done + .12, u = reply ? span(t, now.done + .12, now.done + .3) : 1, size = mix(25, 92, m);
+    const words = reply ? now.reply : heard;
+    g.globalAlpha = u;
+    write(words || "Listening…", mix(490, 648, m), mix(629, 350, m), words ? size : size * mix(1, .8, m), reply || !words ? C.mist : C.cream, { font: HEAD, weight: words && !reply ? 700 : 500, tight: mix(-.015, -.045, m) });
+    g.globalAlpha = 1;
+    waves(mix(858, 652, m), mix(620, 450, m), mix(1, 2.6, m), talking ? 1 : .12, t);
+  }
+  cat(life, cx, cy, cell);
+  if (end) {
+    const at = GROW + .5;
+    ["A cat that", "works", "your PC"].forEach((s, i) => { const u = ease(span(t, at + i * .08, at + .55 + i * .08)), v = 236 + i * 112; clip(600, v - 100, 700, 128, 0, () => write(s, 650, v + (1 - u) * 140, 128, C.cream, big)); });
+    const u = ease(span(t, at + .4, at + .85)); g.globalAlpha = u;
+    write("Meow", 654, 104, 42, C.cat, big); box(652, 540, 530, 74, 15, C.edge); box(652, 530, 530, 74, 15, C.key, C.edge, 2.5);
+    write("Coming to Windows and Linux", 917, 577, 32, C.ink, { weight: 600, align: "center", tight: -.01 }); g.globalAlpha = 1;
+  }
+}
+
+function show(t) {
+  screen(Math.min(t, t > SHOT ? SHOT - .01 : t));
+  if (t > OPEN) viewer(span(t, OPEN, OPEN + .5));
+  // The screenshot shrinks into a print, which the cat takes.
+  if (t > SHOT && t < SHOT + 1.05) {
+    const a = ease(span(t, SHOT + .05, SHOT + .5)), b = both(span(t, SHOT + .5, SHOT + 1)), w = mix(mix(1280, 400, a), 60, b), x = mix(mix(0, 440, a), 372, b), y = mix(mix(0, 190, a), 540, b), p = 10 * a * (1 - b * .7);
+    g.save(); g.translate(x + w / 2, y + w * .28); g.rotate(-.07 * a * (1 - b)); g.translate(-x - w / 2, -y - w * .28);
+    g.save(); g.shadowColor = "#1e0a14a0"; g.shadowBlur = 26 * a; g.shadowOffsetY = 10; box(x - p, y - p, w + 2 * p, w * 9 / 16 + 3.4 * p, 5, "#fffaf0"); g.restore(); picture(x, y, w); g.restore();
+  }
+  bar(t, t < GROW ? 1 - both(span(t, 1.45, 2.15)) : both(span(t, GROW, GROW + .7)));
+  const f = span(t, SHOT, SHOT + .22); if (f > 0 && f < 1) { g.fillStyle = `rgba(255,255,255,${1 - f})`; g.fillRect(0, 0, 1280, 720); }
+}
+Promise.all(["500 20px " + HEAD, "700 20px " + HEAD, "500 20px " + TEXT, "600 20px " + TEXT].map(f => document.fonts.load(f))).then(async () => {
+  if (location.hash.startsWith("#save")) {
+    // #save1of3 saves the second of three shares.
+    const [i, all] = location.hash.slice(5).split("of").map(Number);
+    for (let n = i; n < LONG * 25; n += all) { show(n / 25); await fetch(`/frame/${String(n).padStart(4, "0")}`, { method: "POST", body: g.canvas.toDataURL().split(",")[1] }); }
+    return fetch("/done", { method: "POST" });
+  }
+  const start = performance.now(), loop = now => { show((now - start) / 1000 % LONG); requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+});
+</script></body></html>
