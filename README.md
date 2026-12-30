@@ -6,7 +6,7 @@ A pixel cat that operates your computer. Say or type what you want, and it opens
 
 <sub>The film is an animation of how Meow works, not a screen capture.</sub>
 
-Meow runs on Windows 11, on Linux with X11, and on macOS 14 or newer. It is one Rust program of about 1.5 MB on Windows, and it uses the [Claude Code](https://code.claude.com/docs) installation you already have. Speech is turned into text on your own computer.
+Meow runs on Windows 11, on Ubuntu Linux, and on macOS 14 or newer. It is one Rust program of about 1.5 MB on Windows, and it uses the [Claude Code](https://code.claude.com/docs) installation you already have. Speech is turned into text on your own computer.
 
 ## What you can say
 
@@ -47,7 +47,7 @@ powershell -ExecutionPolicy Bypass -File windows\install.ps1 -Voice
 
 **[Installation guide for Linux](linux/INSTALL.md)**
 
-Made for Ubuntu 24.04 or newer, in an X11 session. Wayland does not let programs see or operate other windows, so Meow can't work there.
+Made for Ubuntu 24.04 or newer, on Wayland or X11. On Wayland it needs Ubuntu's own desktop, GNOME, and brings a small extension for it.
 
 ```sh
 sudo apt install git curl build-essential bzip2 ffmpeg xclip pulseaudio-utils
@@ -55,6 +55,8 @@ git clone https://github.com/kushagr1501/meow
 cd meow
 linux/install.sh --voice
 ```
+
+Then log out and in once, so that GNOME loads the extension.
 
 On both systems, the voice option fetches the speech files, about 690 MB. Without them, everything works by typing.
 

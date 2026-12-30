@@ -1,4 +1,4 @@
-//! Everything Meow needs from Linux: X11 for windows and input, AT-SPI for the controls.
+//! Everything Meow needs from Linux: X11 for windows and input, or GNOME's own ways on Wayland, and AT-SPI for the controls.
 mod a11y;
 mod capture;
 mod input;
@@ -6,6 +6,7 @@ pub mod mic;
 mod screen;
 mod text;
 pub mod ui;
+mod wayland;
 pub use a11y::*;
 pub use capture::*;
 pub use input::*;
@@ -39,7 +40,7 @@ impl Rect {
     }
 }
 
-/// A window, by its X11 number.
+/// A window, by its X11 number, or by GNOME's own on Wayland.
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
 pub struct Win(pub u32);
 

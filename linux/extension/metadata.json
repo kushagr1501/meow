@@ -1,0 +1,7 @@
+{
+  "uuid": "meow@kushagr1501.github.io",
+  "name": "Meow",
+  "description": "Tells Meow which windows are open, brings them forward, and gives it its shortcut. Wayland does not let a program do that by itself. It does not see the screen or what you type.",
+  "url": "https://github.com/kushagr1501/meow",
+  "shell-version": ["45", "46", "47", "48", "49", "50"]
+}

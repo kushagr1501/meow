@@ -1,5 +1,5 @@
 //! The controls in a window, through AT-SPI, which screen readers use as well.
-use super::{front, monitor_at, place, title, x, Point, Rect, Win};
+use super::{front, monitor_at, on_wayland, pid_of, place, title, wayland, x, Point, Rect, Win};
 use crate::log;
 use crate::screen::{clip, Control, Found, MAX_CONTROLS, MAX_TEXTS};
 use crate::state::lock;
@@ -120,8 +120,7 @@ async fn is_lost(c: &Connection, window: &Id) -> bool {
 
 /// What AT-SPI knows of a window.
 async fn window_of(c: &Connection, h: Win, name: &str) -> Option<Id> {
-    let x = x().ok()?;
-    let pid = x.numbers(h.0, x.atoms._NET_WM_PID).first().copied();
+    let pid = pid_of(h);
     let apps = children(c, &root()).await;
     let bus: Id = ("org.freedesktop.DBus".into(), OwnedObjectPath::try_from("/org/freedesktop/DBus").ok()?);
     let of = join_all(apps.iter().map(|a| {
@@ -171,10 +170,13 @@ async fn walk(c: &Connection, h: Win, out: &RefCell<Vec<Node>>) -> Option<()> {
     // Some toolkits do not know where on the screen they are. Then the place in the window has to do.
     let (seen, inside) = (extents(c, &top, false).await, extents(c, &top, true).await);
     let near = |r: &Rect| (r.left - outside.left).abs() < 60 && (r.top - outside.top).abs() < 60;
-    let in_window = !seen.is_some_and(|r| near(&r)) || is_lost(c, &top).await;
+    // On Wayland no window knows, except those that use X11.
+    let begins = if on_wayland() { wayland::inside(h, inside.map_or(0, |i| i.right - i.left)) } else { None };
+    let in_window = begins.is_some() || !seen.is_some_and(|r| near(&r)) || is_lost(c, &top).await;
     // A shadow that the window draws itself counts to the window, but not to what is in it.
-    let gap = x().ok().map(|x| x.numbers(h.0, x.atoms._GTK_FRAME_EXTENTS)).filter(|g| g.len() == 4 && inside.is_some_and(|i| i.right - i.left < outside.right - outside.left));
-    let (dx, dy) = if !in_window { (0, 0) } else { (outside.left + gap.as_ref().map_or(0, |g| g[0] as i32), outside.top + gap.as_ref().map_or(0, |g| g[2] as i32)) };
+    let gap = x().ok().filter(|_| !on_wayland()).map(|x| x.numbers(h.0, x.atoms._GTK_FRAME_EXTENTS)).filter(|g| g.len() == 4 && inside.is_some_and(|i| i.right - i.left < outside.right - outside.left));
+    let k = begins.map_or(1.0, |b| b.1);
+    let (dx, dy) = if let Some((b, _)) = begins { (b.x, b.y) } else if !in_window { (0, 0) } else { (outside.left + gap.as_ref().map_or(0, |g| g[0] as i32), outside.top + gap.as_ref().map_or(0, |g| g[2] as i32)) };
 
     let mut level: Vec<(Id, usize)> = vec![(top, usize::MAX)];
     let mut first = true;
@@ -189,7 +191,10 @@ async fn walk(c: &Connection, h: Win, out: &RefCell<Vec<Node>>) -> Option<()> {
                     (role, name, at)
                 };
                 let ((role, name, at), states, kids) = futures_util::future::join3(what, states(c, id), children(c, id)).await;
-                let place = at.map_or(Rect::default(), |r| Rect { left: r.left + dx, top: r.top + dy, right: r.right + dx, bottom: r.bottom + dy });
+                let place = at.map_or(Rect::default(), |r| {
+                    let to = |v: i32, d: i32| (v as f32 * k).round() as i32 + d;
+                    Rect { left: to(r.left, dx), top: to(r.top, dy), right: to(r.right, dx), bottom: to(r.bottom, dy) }
+                });
                 (Node { id: id.clone(), role, parent: *parent, states, name, place }, kids)
             })).await;
             for (n, kids) in got {

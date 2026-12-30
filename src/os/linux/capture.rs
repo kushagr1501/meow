@@ -1,15 +1,29 @@
 //! Folders, the clipboard and the recorder.
-use super::{find_program, home, monitors};
+use super::{find_program, home, monitors, on_wayland, wayland};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 
 pub const ENCODERS: &[&[&str]] = &[&["-vf", "crop=trunc(iw/2)*2:trunc(ih/2)*2", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p"]];
 
 /// The main monitor.
-pub fn recorder_input() -> Vec<String> {
+pub fn recorder_input() -> Result<Vec<String>, String> {
+    if on_wayland() {
+        return wayland::recorder_input();
+    }
     let m = monitors().first().copied().unwrap_or_default();
     let screen = std::env::var("DISPLAY").unwrap_or(":0".into());
-    ["-f", "x11grab", "-framerate", "30", "-video_size", &format!("{}x{}", m.right - m.left, m.bottom - m.top), "-i", &format!("{screen}+{},{}", m.left, m.top)].map(String::from).into()
+    Ok(["-f", "x11grab", "-framerate", "30", "-video_size", &format!("{}x{}", m.right - m.left, m.bottom - m.top), "-i", &format!("{screen}+{},{}", m.left, m.top)].map(String::from).into())
+}
+
+/// On Wayland the recorder can't see the screen itself.
+pub fn feed(child: &mut Child) {
+    if on_wayland() {
+        wayland::feed(child);
+    }
+}
+
+pub fn stop_feed() {
+    wayland::stop_feed();
 }
 
 /// Pictures or Videos, wherever the user has them.

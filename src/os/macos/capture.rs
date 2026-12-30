@@ -14,9 +14,14 @@ pub const ENCODERS: &[&[&str]] = &[
 ];
 
 /// The main screen.
-pub fn recorder_input() -> Vec<String> {
-    ["-f", "avfoundation", "-capture_cursor", "1", "-pixel_format", "nv12", "-framerate", "30", "-i", "Capture screen 0:none"].map(String::from).into()
+pub fn recorder_input() -> Result<Vec<String>, String> {
+    Ok(["-f", "avfoundation", "-capture_cursor", "1", "-pixel_format", "nv12", "-framerate", "30", "-i", "Capture screen 0:none"].map(String::from).into())
 }
+
+/// The recorder sees the screen itself.
+pub fn feed(_: &mut std::process::Child) {}
+
+pub fn stop_feed() {}
 
 pub fn user_folder(videos: bool) -> Result<PathBuf, String> {
     Ok(home().join(if videos { "Movies" } else { "Pictures" }))

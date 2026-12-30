@@ -5,11 +5,9 @@ About ten minutes, most of it waiting. Claude can do the installation for you, o
 **You need**
 
 - Ubuntu 24.04 or newer, on a 64-bit Intel or AMD computer. Other distributions may work, but have not been tried.
-- An **X11** session. Wayland does not let programs see or operate other windows, so Meow can't work there. `echo $XDG_SESSION_TYPE` tells you which one you have.
+- Ubuntu's own desktop, GNOME. It works on **Wayland**, which Ubuntu starts with, and on X11. On another desktop, choose an X11 session.
 - A paid Claude plan that includes Claude Code
 - About 1 GB of free disk space, and another 1 GB if you want to talk to Meow
-
-If it says `wayland`: log out, choose your name, and look for a gear at the bottom of the login screen. Pick the entry with **Xorg** or **X11**, if there is one, and log in.
 
 ## 1. Install Meow
 
@@ -53,6 +51,8 @@ Leave out `--voice` if you only want to type. It saves a download of about 690 M
 
 It ends with `Meow is in your app menu now.`
 
+**Then log out and in once.** On Wayland, Meow has a small GNOME extension, which GNOME loads when you log in. It tells Meow which windows are open, brings them forward, and holds the shortcut and the bar. It does not see your screen or what you type. On X11 you can skip this.
+
 ## 2. Sign in to Claude
 
 Meow uses the Claude Code on your computer and your own Claude plan. If you use Claude Code in a terminal already, skip this.
@@ -93,6 +93,16 @@ GNOME often keeps <kbd>Alt</kbd> + <kbd>Space</kbd> for itself. Meow then takes 
 
 **Right-click the cat** for the menu: model, usage, screen recording, log and exit. Drag the cat to put the bar somewhere else.
 
+### The first task on Wayland
+
+Ubuntu asks once whether Meow may use your screen, in a window named **Remote Desktop**:
+
+1. Click your screen, if it has no blue frame yet. With several, click each one Meow may use.
+2. Switch on **Allow Remote Interaction**. Without it, Meow can't click or type.
+3. Leave **Remember This Selection** ticked, and click **Share**.
+
+While Meow uses the screen, an orange button shows in the top bar. Click it to stop Meow at once. It goes away by itself when Meow has had nothing to do for a while.
+
 ## Your first commands
 
 - `open youtube and search for lofi beats`
@@ -106,7 +116,9 @@ To start Meow with your computer, right-click the cat and choose **Start when I 
 
 | What you see | What to do |
 | --- | --- |
-| `This desktop runs on Wayland` | Log out and choose the Xorg or X11 session, as [above](#installing-meow-on-linux). |
+| `On Wayland I need my GNOME extension` | Log out and in once. If it stays, run `linux/install.sh` again, and look whether **Meow** is switched on in the Extensions app. |
+| `I may not use the screen yet` | Ask again, and answer the window as [above](#the-first-task-on-wayland). |
+| The shortcut does nothing on Wayland | The same as for the extension. |
 | <kbd>Alt</kbd> + <kbd>Space</kbd> opens a window menu | Try <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd>. |
 | `Claude Code is not installed` or `not signed in` | Do [part 2](#2-sign-in-to-claude). |
 | `The voice files are missing` | Run `linux/install.sh --voice`. |
@@ -115,7 +127,7 @@ To start Meow with your computer, right-click the cat and choose **Start when I 
 | Screen recording needs ffmpeg | `sudo apt install ffmpeg` |
 | Anything else | Right-click the cat and choose **Open log**. The last lines say what happened. |
 
-The Linux version is newer than the Windows one, so expect a rough edge or two.
+The Linux version is newer than the Windows one, so expect a rough edge or two. On Wayland it was tested with GNOME 46, which Ubuntu 24.04 has. Newer versions of GNOME should work, but have not been tried.
 
 ## Updating
 
@@ -126,7 +138,7 @@ git pull
 linux/install.sh
 ```
 
-Then open Meow from the app menu. The new one takes over from the old one.
+Then open Meow from the app menu. The new one takes over from the old one. If the installer asks you to log out and in, do that first.
 
 Your settings and the voice files are kept.
 
@@ -138,6 +150,8 @@ Your settings and the voice files are kept.
    ```sh
    rm -r ~/.local/share/meow
    rm ~/.local/bin/meow ~/.local/share/applications/meow.desktop
+   gnome-extensions disable meow@kushagr1501.github.io
+   rm -r ~/.local/share/gnome-shell/extensions/meow@kushagr1501.github.io
    ```
 
 Your screenshots and recordings stay where they are.
@@ -146,8 +160,9 @@ Your screenshots and recordings stay where they are.
 
 If you are installing Meow for someone:
 
-- Check first what is there: `echo $XDG_SESSION_TYPE` (it has to be `x11`), `cargo --version` or `~/.cargo/bin/cargo --version`, and `claude auth status`. Without a terminal to answer in, install Rust with `sh -s -- -y` in place of `sh`.
-- `linux/install.sh` builds and installs Meow, without root. It does not open it.
+- Check first what is there: `echo $XDG_SESSION_TYPE $XDG_CURRENT_DESKTOP` (on `wayland` the desktop has to be GNOME), `cargo --version` or `~/.cargo/bin/cargo --version`, and `claude auth status`. Without a terminal to answer in, install Rust with `sh -s -- -y` in place of `sh`.
+- `linux/install.sh` builds and installs Meow, without root. It does not open it. On Wayland, logging out ends your session as well, so ask the user to do it last.
+- The window that asks for the screen is the user's to answer.
 - Ask whether they want to talk to Meow before you use `--voice`: it downloads about 690 MB.
 - `sudo` and signing in to Claude are the user's to do.
 - The log is `~/.local/share/meow/data/meow.log`. `~/.local/bin/meow --exit` closes Meow.

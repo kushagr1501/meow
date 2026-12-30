@@ -1,5 +1,5 @@
 //! Keys, the mouse, and starting things.
-use super::{bar_shows, home, show_bar, x, Point, X};
+use super::{bar_shows, home, on_wayland, show_bar, wayland, x, Point, X};
 use crate::act::pause;
 use crate::state::{self, lock};
 use std::path::{Path, PathBuf};
@@ -151,6 +151,9 @@ fn give_back(x: &X, keys: &Keys, lent: Option<(u8, u32)>) {
 }
 
 pub fn press(signs: &[u32]) -> Result<(), String> {
+    if on_wayland() {
+        return wayland::strike(signs);
+    }
     let x = x()?;
     let keys = Keys::read(x).ok_or("the keyboard can't be read")?;
     let mut lent = None;
@@ -160,6 +163,9 @@ pub fn press(signs: &[u32]) -> Result<(), String> {
 }
 
 pub fn type_text(s: &str) -> Result<(), String> {
+    if on_wayland() {
+        return wayland::type_text(s);
+    }
     let x = x()?;
     let keys = Keys::read(x).ok_or("the keyboard can't be read")?;
     let mut lent = None;
@@ -186,7 +192,8 @@ pub fn type_text(s: &str) -> Result<(), String> {
 
 /// Runs `f` with Meow's own bar out of the way if it covers that point.
 pub fn without_bar(p: Point, f: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
-    let covers = bar_shows() && lock(&super::ui::BODY).has(p);
+    let at = if on_wayland() { x().map_or(p, |x| wayland::for_x11(x, p)) } else { p };
+    let covers = bar_shows() && lock(&super::ui::BODY).has(at);
     if covers {
         show_bar(false);
         pause(60);
@@ -208,6 +215,15 @@ fn move_to(x: &X, p: Point) -> Result<(), String> {
 pub fn click(p: Point, button: &str, times: u64) -> Result<(), String> {
     let b = if button == "right" { 3 } else { 1 };
     without_bar(p, || {
+        if on_wayland() {
+            wayland::move_to(p)?;
+            pause(20);
+            for _ in 0..times {
+                wayland::button(button == "right")?;
+                std::thread::sleep(Duration::from_millis(30));
+            }
+            return Ok(());
+        }
         let x = x()?;
         move_to(x, p)?;
         pause(20);
@@ -223,6 +239,14 @@ pub fn click(p: Point, button: &str, times: u64) -> Result<(), String> {
 
 /// Turns the wheel at this point, up if `n` is above zero.
 pub fn scroll(p: Point, n: i32) -> Result<(), String> {
+    if on_wayland() {
+        wayland::move_to(p)?;
+        for _ in 0..n.abs() {
+            wayland::wheel(n > 0)?;
+            std::thread::sleep(Duration::from_millis(8));
+        }
+        return Ok(());
+    }
     let x = x()?;
     move_to(x, p)?;
     for _ in 0..n.abs() {

@@ -57,6 +57,40 @@ fn main() {
         }
         return;
     }
+    // The hands without Claude: --hands click=10,20 type=text key=ctrl+a wheel=10,20,-3 window=part shot=screen record=2 wait=500
+    #[cfg(debug_assertions)]
+    if std::env::args().nth(1).as_deref() == Some("--hands") {
+        os::ui::prepare();
+        let _ready = os::Session::new();
+        for a in std::env::args().skip(2) {
+            let (what, how) = a.split_once('=').unwrap_or((&a, ""));
+            let n: Vec<i32> = how.split(',').filter_map(|n| n.parse().ok()).collect();
+            let at = os::Point { x: n.first().copied().unwrap_or(0), y: n.get(1).copied().unwrap_or(0) };
+            let began = std::time::Instant::now();
+            let r = match what {
+                "click" => os::click(at, "left", 1).map(|_| String::new()),
+                "right" => os::click(at, "right", 1).map(|_| String::new()),
+                "type" => os::type_text(how).map(|_| String::new()),
+                "key" => os::parse_keys(how).and_then(|k| os::press(&k)).map(|_| String::new()),
+                "wheel" => os::scroll(at, n.get(2).copied().unwrap_or(0)).map(|_| String::new()),
+                "window" => {
+                    screen::windows().into_iter().find(|w| screen::title(*w).contains(how)).map(os::bring_forward);
+                    Ok(screen::title(os::front()))
+                }
+                "shot" => capture::screenshot(how == "window"),
+                "record" => capture::record(None).and_then(|_| {
+                    act::pause(n.first().copied().unwrap_or(2) as u64 * 1000);
+                    capture::stop()
+                }),
+                _ => {
+                    act::pause(n.first().copied().unwrap_or(100) as u64);
+                    Ok(String::new())
+                }
+            };
+            println!("{a}: {r:?} {} ms", began.elapsed().as_millis());
+        }
+        return;
+    }
     // A coding job without the bar: --code <project> <new|old> <wish>
     #[cfg(debug_assertions)]
     if std::env::args().nth(1).as_deref() == Some("--code") {

@@ -1,5 +1,5 @@
 //! Windows and the pixels on the screen, through X11.
-use super::{Point, Rect, Win};
+use super::{wayland, Point, Rect, Win};
 use crate::state::{self, News};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::OnceLock;
@@ -64,7 +64,8 @@ pub fn x() -> Result<&'static X, String> {
 
 /// Whether the desktop only lends us an X11 screen, on which the user's own windows are missing.
 pub fn on_wayland() -> bool {
-    std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty())
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty()))
 }
 
 pub fn tell_bar(n: News) {
@@ -89,10 +90,16 @@ pub fn show_bar(yes: bool) {
 }
 
 pub fn front() -> Win {
+    if on_wayland() {
+        return wayland::front();
+    }
     x().ok().and_then(|x| x.numbers(x.root, x.atoms._NET_ACTIVE_WINDOW).first().copied()).map_or(Win(0), Win)
 }
 
 pub fn title(h: Win) -> String {
+    if on_wayland() {
+        return wayland::title(h);
+    }
     let Ok(x) = x() else { return String::new() };
     if h.is_invalid() {
         return String::new();
@@ -103,11 +110,10 @@ pub fn title(h: Win) -> String {
 
 /// What kind of program a window belongs to, in lower case, with the names the rest of Meow knows.
 pub fn program(h: Win) -> String {
-    let Ok(x) = x() else { return String::new() };
     if h.is_invalid() {
         return String::new();
     }
-    let class = x.text(h.0, AtomEnum::WM_CLASS.into()).to_lowercase();
+    let class = if on_wayland() { wayland::class(h) } else { x().map(|x| x.text(h.0, AtomEnum::WM_CLASS.into())).unwrap_or_default() }.to_lowercase();
     let c = class.split('\0').filter(|p| !p.is_empty()).last().unwrap_or("");
     match c {
         "google-chrome" | "chromium" | "chromium-browser" => "chrome".into(),
@@ -123,6 +129,9 @@ pub fn program(h: Win) -> String {
 
 /// The user's windows, the one on top first.
 pub fn windows() -> Vec<Win> {
+    if on_wayland() {
+        return wayland::windows();
+    }
     let Ok(x) = x() else { return vec![] };
     let mut all: Vec<Win> = x.numbers(x.root, x.atoms._NET_CLIENT_LIST_STACKING).into_iter().rev().map(Win).collect();
     let other = [x.atoms._NET_WM_WINDOW_TYPE_DOCK, x.atoms._NET_WM_WINDOW_TYPE_DESKTOP];
@@ -139,6 +148,9 @@ fn rect_of(x: &X, w: Window) -> Option<Rect> {
 
 /// Where a window is, unless it is minimized.
 pub fn place(h: Win) -> Option<Rect> {
+    if on_wayland() {
+        return wayland::place(h);
+    }
     let x = x().ok()?;
     if h.is_invalid() || x.numbers(h.0, x.atoms._NET_WM_STATE).contains(&x.atoms._NET_WM_STATE_HIDDEN) {
         return None;
@@ -148,6 +160,9 @@ pub fn place(h: Win) -> Option<Rect> {
 
 /// Where a window is seen: with its title bar, and without the shadow some draw themselves.
 pub fn seen_place(h: Win) -> Option<Rect> {
+    if on_wayland() {
+        return wayland::place(h);
+    }
     let (x, r) = (x().ok()?, place(h)?);
     let four = |a: Atom| <[u32; 4]>::try_from(x.numbers(h.0, a)).unwrap_or_default().map(|v| v as i32);
     let ([l, rt, t, b], [sl, sr, st, sb]) = (four(x.atoms._NET_FRAME_EXTENTS), four(x.atoms._GTK_FRAME_EXTENTS));
@@ -156,11 +171,28 @@ pub fn seen_place(h: Win) -> Option<Rect> {
 
 /// The window that a small one, such as a dialog, belongs to.
 pub fn owner(h: Win) -> Win {
+    if on_wayland() {
+        return wayland::owner(h);
+    }
     x().ok().and_then(|x| x.numbers(h.0, AtomEnum::WM_TRANSIENT_FOR.into()).first().copied()).filter(|w| *w != 0).map_or(h, Win)
+}
+
+/// The program that a window belongs to.
+pub fn pid_of(h: Win) -> Option<u32> {
+    if on_wayland() {
+        return wayland::pid(h);
+    }
+    x().ok().and_then(|x| x.numbers(h.0, x.atoms._NET_WM_PID).first().copied())
 }
 
 /// The monitors, the main one first.
 pub fn monitors() -> Vec<Rect> {
+    let all = if on_wayland() { wayland::monitors() } else { vec![] };
+    if all.is_empty() { x11_monitors() } else { all }
+}
+
+/// The monitors as X11 counts them, which is what the bar goes by.
+pub fn x11_monitors() -> Vec<Rect> {
     let Ok(x) = x() else { return vec![] };
     let mut m = x.c.randr_get_monitors(x.root, true).ok().and_then(|c| c.reply().ok()).map(|r| r.monitors).unwrap_or_default();
     m.sort_by_key(|m| !m.primary);
@@ -172,7 +204,10 @@ pub fn monitors() -> Vec<Rect> {
 }
 
 pub fn monitor_at(p: Point) -> Option<Rect> {
-    let all = monitors();
+    one_of(monitors(), p)
+}
+
+pub fn one_of(all: Vec<Rect>, p: Point) -> Option<Rect> {
     all.iter().find(|m| m.has(p)).or(all.first()).copied()
 }
 
@@ -183,6 +218,9 @@ pub fn area_of(h: Win) -> Option<Rect> {
 }
 
 pub fn bring_forward(h: Win) {
+    if on_wayland() {
+        return wayland::bring_forward(h);
+    }
     if let (Ok(x), false) = (x(), h.is_invalid()) {
         x.message(x.root, h.0, x.atoms._NET_ACTIVE_WINDOW, [2, 0, 0, 0, 0]);
         x.settle();
@@ -257,12 +295,12 @@ fn without_our_bar(x: &X, r: Rect, px: &mut [u8]) -> Option<()> {
 
 /// A part of the screen, four bytes for each pixel: blue, green, red and nothing. Without Meow's own bar.
 pub fn pixels(r: Rect) -> Result<Vec<u8>, String> {
+    if on_wayland() {
+        return grab(r, r.right - r.left, r.bottom - r.top);
+    }
     let x = x()?;
     let r = Rect { left: r.left.max(0), top: r.top.max(0), right: r.right.min(x.size.0), bottom: r.bottom.min(x.size.1) };
     let mut px = image(x, x.root, r.left, r.top, r.right - r.left, r.bottom - r.top).ok_or("the screen can't be read")?;
-    if on_wayland() && px.chunks_exact(4).all(|p| p[..3] == [0; 3]) {
-        return Err("This desktop runs on Wayland, which does not let Meow see the screen. Log out, and choose the Xorg or X11 session when you log in.".into());
-    }
     if bar_shows() {
         without_our_bar(x, r, &mut px);
     }
@@ -271,13 +309,15 @@ pub fn pixels(r: Rect) -> Result<Vec<u8>, String> {
 
 /// The same for a file: width, height and pixels.
 pub fn picture(r: Rect) -> Result<(i32, i32, Vec<u8>), String> {
+    if on_wayland() {
+        return wayland::look(r).map(|(w, h, px)| (w as i32, h as i32, px));
+    }
     pixels(r).map(|px| (r.right - r.left, r.bottom - r.top, px))
 }
 
 /// A part of the screen, made smaller.
 pub fn grab(area: Rect, sw: i32, sh: i32) -> Result<Vec<u8>, String> {
-    let (w, h) = ((area.right - area.left) as usize, (area.bottom - area.top) as usize);
-    let px = pixels(area)?;
+    let (w, h, px) = if on_wayland() { wayland::look(area)? } else { ((area.right - area.left) as usize, (area.bottom - area.top) as usize, pixels(area)?) };
     let (sw, sh) = (sw as usize, sh as usize);
     if (w, h) == (sw, sh) || px.len() != w * h * 4 {
         return if px.len() == sw * sh * 4 { Ok(px) } else { Err("the window reaches over the edge of the screen".into()) };

@@ -1,8 +1,8 @@
 //! The bar on Linux: one X11 window that shows everything, takes the clicks and the typing, and holds the shortcut.
 use super::input::{Keys, OWN_ESC};
-use super::screen::{keep_pictures, monitor_at, monitors, on_wayland, BAR_SHOWS, X};
+use super::screen::{keep_pictures, on_wayland, one_of, x11_monitors, BAR_SHOWS, X};
 use super::text::breaks;
-use super::{fonts, front, measure, title, Font, Point, Rect, Win};
+use super::{fonts, front, measure, title, wayland, Font, Point, Rect, Win};
 use crate::bar::{self, *};
 use crate::draw::{write, Canvas, DIM, GINGER, WHITE};
 use crate::edit::Edit;
@@ -25,6 +25,10 @@ pub static BODY: Mutex<Rect> = Mutex::new(Rect { left: 0, top: 0, right: 0, bott
 /// Orders to the bar, after the numbers of `News`.
 const SHOW: u32 = 10;
 const EXIT: u32 = 11;
+/// What the extension tells on Wayland.
+const PRESSED: u32 = 12;
+const RELEASED: u32 = 13;
+const ESCAPE: u32 = 14;
 
 const RETURN: u32 = 0xff0d;
 const ESC: u32 = 0xff1b;
@@ -35,6 +39,16 @@ const LOCKS: [u16; 4] = [0, 2, 16, 18];
 fn build() -> u32 {
     let made = std::env::current_exe().and_then(std::fs::metadata).and_then(|m| m.modified()).ok();
     made.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(1, |d| d.as_secs() as u32)
+}
+
+/// Where the bar can be on each monitor, as X11 counts it. The main one first.
+fn screens() -> Vec<Rect> {
+    let all = super::x().ok().filter(|_| on_wayland()).map(wayland::areas).unwrap_or_default();
+    if all.is_empty() { x11_monitors() } else { all }
+}
+
+fn monitor_at(p: Point) -> Option<Rect> {
+    one_of(screens(), p)
 }
 
 struct Line {
@@ -105,6 +119,10 @@ struct Bar {
     noticing: bool,
     esc: Option<Instant>,
     pressed: Option<Instant>,
+    /// Whether holding it has opened the microphone already. It may have failed, and is not tried again until the next time.
+    tried: bool,
+    /// On Wayland: whether the shortcut is held.
+    held: bool,
     next_frame: Option<Instant>,
     build: u32,
     newest: u32,
@@ -126,7 +144,7 @@ impl Bar {
     }
 
     fn corner(&self, wide: i32, tall: i32) -> (i32, i32) {
-        let main = monitors().first().copied().unwrap_or_default();
+        let main = screens().first().copied().unwrap_or_default();
         let Some(at) = self.place else { return (main.left + (main.right - main.left - wide) / 2, main.top + self.px(TOP)) };
         within(monitor_at(Point { x: at.0 + wide / 2, y: at.1 }).unwrap_or(main), at, wide, tall, above(self.dpi))
     }
@@ -185,11 +203,16 @@ impl Bar {
         let asked = matches!(v, View::Confirm(_));
         if asked != self.asked {
             self.asked = asked;
-            for code in [RETURN, KEYPAD_ENTER, ESC].iter().filter_map(|s| self.keys.find(*s)).map(|k| k.0) {
+            if on_wayland() {
+                // There a key can't be taken from another window, so the bar takes the keyboard for the answer.
+                if asked {
+                    self.take_keyboard();
+                }
+            } else { for code in [RETURN, KEYPAD_ENTER, ESC].iter().filter_map(|s| self.keys.find(*s)).map(|k| k.0) {
                 let _ = if asked { self.x.c.grab_key(true, self.x.root, ModMask::ANY, code, GrabMode::ASYNC, GrabMode::ASYNC) } else { self.x.c.ungrab_key(code, self.x.root, ModMask::ANY) };
-            }
+            } }
         }
-        if running && self.focused {
+        if running && self.focused && !(asked && on_wayland()) {
             self.hand_over();
         }
     }
@@ -197,6 +220,12 @@ impl Bar {
     /// Gives the keyboard to the window the user was in.
     fn hand_over(&mut self) {
         self.focused = false;
+        if on_wayland() {
+            if !self.before.is_invalid() {
+                super::bring_forward(self.before);
+            }
+            return;
+        }
         if !self.before.is_invalid() && !title(self.before).is_empty() {
             super::bring_forward(self.before);
             let _ = self.x.c.set_input_focus(InputFocus::PARENT, self.before.0, self.now);
@@ -228,7 +257,20 @@ impl Bar {
         self.next_frame = Some(Instant::now());
     }
 
+    /// The answer to a question. The window it is about has the keyboard again before Meow goes on.
+    fn answer(&mut self, yes: bool) {
+        if on_wayland() && self.focused {
+            self.hand_over();
+        }
+        state::answer(yes);
+    }
+
     fn take_keyboard(&mut self) {
+        if on_wayland() {
+            wayland::focus_bar();
+            self.focused = true;
+            return;
+        }
         let _ = self.x.c.set_input_focus(InputFocus::PARENT, self.win, x11rb::CURRENT_TIME);
         self.x.settle();
         self.focused = true;
@@ -365,13 +407,20 @@ impl Bar {
         let _ = self.x.c.flush();
     }
 
-    fn window(&self, name: &str) -> Option<Window> {
+    fn window(&self, name: &str, own: bool) -> Option<Window> {
         let w = self.x.c.generate_id().ok()?;
-        let how = CreateWindowAux::new().background_pixel(0).border_pixel(0).colormap(self.map).override_redirect(1).event_mask(
+        let how = CreateWindowAux::new().background_pixel(0).border_pixel(0).colormap(self.map).override_redirect(own as u32).event_mask(
             EventMask::KEY_PRESS | EventMask::BUTTON_PRESS | EventMask::BUTTON_RELEASE | EventMask::POINTER_MOTION | EventMask::LEAVE_WINDOW | EventMask::FOCUS_CHANGE | EventMask::EXPOSURE);
         self.x.c.create_window(32, w, self.x.root, -10, -10, 10, 10, 0, WindowClass::INPUT_OUTPUT, self.visual, &how).ok()?.check().ok()?;
         let _ = self.x.c.change_property8(PropMode::REPLACE, w, AtomEnum::WM_NAME, AtomEnum::STRING, name.as_bytes());
         let _ = self.x.c.change_property8(PropMode::REPLACE, w, AtomEnum::WM_CLASS, AtomEnum::STRING, b"meow\0Meow\0");
+        if !own {
+            // Above the others and without a frame, but one that can have the keyboard.
+            let _ = self.x.c.change_property32(PropMode::REPLACE, w, self.x.atoms._NET_WM_WINDOW_TYPE, AtomEnum::ATOM, &[self.x.atoms._NET_WM_WINDOW_TYPE_DOCK]);
+            // It takes input, and stays where it puts itself.
+            let _ = self.x.c.change_property32(PropMode::REPLACE, w, AtomEnum::WM_HINTS, AtomEnum::WM_HINTS, &[1, 1, 0, 0, 0, 0, 0, 0, 0]);
+            let _ = self.x.c.change_property32(PropMode::REPLACE, w, AtomEnum::WM_NORMAL_HINTS, AtomEnum::WM_SIZE_HINTS, &[1; 1].iter().chain(&[0; 17]).copied().collect::<Vec<u32>>());
+        }
         Some(w)
     }
 
@@ -409,7 +458,7 @@ impl Bar {
         let (p, _) = self.mouse();
         let area = monitor_at(p).unwrap_or_default();
         let (left, top) = (p.x.min(area.right - wide).max(area.left), p.y.min(area.bottom - tall).max(area.top));
-        let Some(win) = self.window("Meow menu") else { return };
+        let Some(win) = self.window("Meow menu", true) else { return };
         let _ = self.x.c.configure_window(win, &ConfigureWindowAux::new().x(left).y(top).width(wide as u32).height(tall as u32).stack_mode(StackMode::ABOVE));
         let _ = self.x.c.map_window(win);
         self.x.settle();
@@ -641,23 +690,30 @@ impl Bar {
             // Once for typing, held down or again for talking.
             _ => {
                 if self.open && self.focused { self.listen(false) } else { self.open_bar() }
-                self.pressed = Some(Instant::now());
+                (self.pressed, self.tried) = (Some(Instant::now()), false);
             }
         }
     }
 
     /// Whether the shortcut is still held.
     fn look_at_keys(&mut self) {
+        if on_wayland() {
+            return self.is_down(self.held);
+        }
         let Some(k) = self.x.c.query_keymap().ok().and_then(|c| c.reply().ok()).map(|r| r.keys) else { return };
-        let down = |code: u8| k[code as usize / 8] >> (code % 8) & 1 != 0;
+        self.is_down(k[self.code as usize / 8] >> (self.code % 8) & 1 != 0);
+    }
+
+    fn is_down(&mut self, down: bool) {
         if let Some(since) = self.pressed.map(|p| p.elapsed().as_millis()) {
             let listening = matches!(view(), View::Listening(_));
-            if !down(self.code) {
+            if !down {
                 self.pressed = None;
                 if listening && since > 450 && !voice::chatting() {
                     voice::finish(); // Let go: that was all.
                 }
-            } else if since > 260 && !listening && matches!(view(), View::Input | View::Reply(_)) {
+            } else if since > 260 && !self.tried && !listening && matches!(view(), View::Input | View::Reply(_)) {
+                self.tried = true;
                 self.listen(true);
             }
         }
@@ -667,6 +723,9 @@ impl Bar {
     fn notice(&mut self, on: bool) {
         if self.noticing != on {
             self.noticing = on;
+            if on_wayland() {
+                return wayland::watch_escape(on);
+            }
             let mask = if on { xinput::XIEventMask::RAW_KEY_PRESS } else { xinput::XIEventMask::default() };
             let all = xinput::EventMask { deviceid: xinput::Device::ALL_MASTER.into(), mask: vec![mask] };
             let _ = self.x.c.xinput_xi_select_events(self.x.root, &[all]);
@@ -678,7 +737,13 @@ impl Bar {
         let own = lock(&OWN_ESC).is_some_and(|t| t.elapsed().as_millis() < 200);
         if self.keys.find(ESC).is_none_or(|k| k.0 as u32 != code) {
             self.esc = None;
-        } else if !own && !self.asked && self.watching() {
+        } else if !own {
+            self.escape();
+        }
+    }
+
+    fn escape(&mut self) {
+        if !self.asked && self.watching() {
             if self.esc.take().is_some_and(|t| t.elapsed().as_millis() < 700) {
                 match view() {
                     View::Busy(_) | View::Confirm(_) => state::cancel(),
@@ -692,6 +757,10 @@ impl Bar {
     }
 
     fn watching(&self) -> bool {
+        // On Wayland Esc does not reach the other windows meanwhile: only while Meow works, and not while it waits for a key.
+        if on_wayland() {
+            return matches!(view(), View::Busy(_));
+        }
         matches!(view(), View::Busy(_) | View::Confirm(_)) || voice::chatting()
     }
 
@@ -712,9 +781,9 @@ impl Bar {
     fn clicked(&mut self, p: Point) {
         let running = matches!(view(), View::Busy(_) | View::Confirm(_));
         if self.yes.has(p) {
-            state::answer(true);
+            self.answer(true);
         } else if self.no.has(p) {
-            state::answer(false);
+            self.answer(false);
         } else if self.close.has(p) {
             if running { state::cancel() } else { self.hide_bar() }
         } else if self.action.has(p) {
@@ -737,7 +806,7 @@ impl Bar {
                 if self.asked {
                     let s = self.keys.at(e.detail, 0);
                     if s == ESC || s == RETURN || s == KEYPAD_ENTER {
-                        state::answer(s != ESC);
+                        self.answer(s != ESC);
                     }
                 } else if e.event == self.x.root {
                     self.hotkey();
@@ -826,7 +895,12 @@ impl Bar {
                 }
             }
             Event::FocusIn(e) if e.event == self.win && e.mode != NotifyMode::GRAB && e.mode != NotifyMode::UNGRAB => self.focused = true,
-            Event::FocusOut(e) if e.event == self.win && e.mode != NotifyMode::GRAB && e.mode != NotifyMode::UNGRAB => self.focused = false,
+            Event::FocusOut(e) if e.event == self.win && e.mode != NotifyMode::GRAB && e.mode != NotifyMode::UNGRAB => {
+                self.focused = false;
+                if on_wayland() {
+                    self.close_menu(); // A click on another window is not told to the menu there.
+                }
+            }
             Event::Expose(e) if e.count == 0 => {
                 if self.menu.as_ref().is_some_and(|m| m.win == e.window) { self.paint_menu() } else if self.mapped { self.put() }
             }
@@ -860,6 +934,12 @@ impl Bar {
                 }
                 SHOW => self.open_bar(),
                 EXIT => return false,
+                PRESSED => {
+                    self.held = true;
+                    self.hotkey();
+                }
+                RELEASED => self.held = false,
+                ESCAPE => self.escape(),
                 _ => {}
             },
             _ => {}
@@ -872,7 +952,7 @@ impl Bar {
         // A newer Meow was installed: it takes over, but never while this one is in use.
         let now = build();
         let whole = std::mem::replace(&mut self.newest, now) == now; // Not in the middle of being copied.
-        let used = self.open || voice::chatting() || self.watching() || capture::recording().is_some() || crate::code::running();
+        let used = self.open || voice::chatting() || self.watching() || self.asked || capture::recording().is_some() || crate::code::running();
         if now > 1 && now != self.build && whole && !used {
             log::line("a newer Meow takes over");
             if let Ok(exe) = std::env::current_exe() {
@@ -1025,7 +1105,9 @@ pub fn start() -> Result<(), String> {
 
     // The first shortcut that no other app has taken.
     let ways = [("Alt+Space", ModMask::M1), ("Ctrl+Shift+Space", ModMask::CONTROL | ModMask::SHIFT), ("Ctrl+Alt+M", ModMask::CONTROL | ModMask::M1)];
-    let found = ways.into_iter().find_map(|(name, mods)| {
+    let theirs = ["<Alt>space", "<Control><Shift>space", "<Control><Alt>m"];
+    let works = on_wayland() && wayland::has_extension();
+    let found = if on_wayland() { wayland::shortcut(&theirs).map(|i| (ways[i].0, 0)) } else { ways.into_iter().find_map(|(name, mods)| {
         let code = keys.find(if name.ends_with('M') { 'm' as u32 } else { ' ' as u32 })?.0;
         let grab = |locks: &u16| x.c.grab_key(false, x.root, ModMask::from(u16::from(mods) | locks), code, GrabMode::ASYNC, GrabMode::ASYNC).ok().and_then(|c| c.check().ok());
         if LOCKS.iter().filter_map(grab).count() == LOCKS.len() {
@@ -1035,7 +1117,7 @@ pub fn start() -> Result<(), String> {
             let _ = x.c.ungrab_key(code, x.root, ModMask::from(u16::from(mods) | l));
         }
         None
-    });
+    }) };
     let (shortcut, code) = found.unwrap_or(("the mic button", 0));
 
     let mut b = Bar {
@@ -1044,10 +1126,10 @@ pub fn start() -> Result<(), String> {
         edit: Edit::default(), lines: 1, last: String::new(), copied: String::new(),
         close: Rect::default(), action: Rect::default(), yes: Rect::default(), no: Rect::default(),
         place: store::place(), drag: None, selecting: false, stage: Stage::default(), menu: None,
-        glass, outline: vec![], asked: false, noticing: false, esc: None, pressed: None, next_frame: None,
+        glass, outline: vec![], asked: false, noticing: false, esc: None, pressed: None, tried: false, held: false, next_frame: None,
         build: build(), newest: 0, now: x11rb::CURRENT_TIME, x,
     };
-    b.win = b.window("Meow").ok_or("the bar can't be made")?;
+    b.win = b.window("Meow", !on_wayland()).ok_or("the bar can't be made")?;
     b.gc = b.x.c.generate_id().map_err(|e| bad(&e))?;
     b.x.c.create_gc(b.gc, b.win, &CreateGCAux::new()).map_err(|e| bad(&e))?;
     let _ = b.x.c.change_property32(PropMode::REPLACE, b.win, b.x.atoms._MEOW_BUILD, AtomEnum::CARDINAL, &[b.build]);
@@ -1064,8 +1146,19 @@ pub fn start() -> Result<(), String> {
         voice::warm();
     }
     if on_wayland() {
-        log::line("this desktop runs on Wayland: windows that do not use X11 can't be seen or operated");
-        *lock(&VIEW) = View::Reply("This desktop runs on Wayland, which hides most windows from me. For everything to work, log out and choose the Xorg or X11 session when you log in.".into());
+        let win = b.win;
+        wayland::listen(move |what| {
+            let n = match what { "Pressed" => PRESSED, "Released" => RELEASED, "Escape" => ESCAPE, _ => return };
+            if let Ok(x) = super::x() {
+                order(x, win, n);
+            }
+        });
+        if !works {
+            log::line("this desktop runs on Wayland, and Meow's extension for GNOME does not answer");
+            *lock(&VIEW) = View::Reply(wayland::NO_EXTENSION.into());
+        } else if !wayland::allowed() {
+            *lock(&VIEW) = View::Reply(wayland::FIRST_TIME.into());
+        }
     }
     if !std::env::args().any(|a| a == "--quiet") {
         b.open_bar();

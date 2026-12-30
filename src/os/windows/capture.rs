@@ -11,9 +11,14 @@ use windows::Win32::UI::Shell::{FOLDERID_Pictures, FOLDERID_Videos, SHGetKnownFo
 /// The graphics chip does it with little work. The processor can always do it.
 pub const ENCODERS: &[&[&str]] = &[&["-c:v", "h264_qsv", "-global_quality", "23"], &["-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p"]];
 
-pub fn recorder_input() -> Vec<String> {
-    ["-f", "lavfi", "-i", "ddagrab=framerate=30,hwdownload,format=bgra,crop=trunc(iw/2)*2:trunc(ih/2)*2,format=nv12"].map(String::from).into()
+pub fn recorder_input() -> Result<Vec<String>, String> {
+    Ok(["-f", "lavfi", "-i", "ddagrab=framerate=30,hwdownload,format=bgra,crop=trunc(iw/2)*2:trunc(ih/2)*2,format=nv12"].map(String::from).into())
 }
+
+/// The recorder sees the screen itself.
+pub fn feed(_: &mut std::process::Child) {}
+
+pub fn stop_feed() {}
 
 /// Pictures or Videos, wherever the user has them.
 pub fn user_folder(videos: bool) -> Result<PathBuf, String> {

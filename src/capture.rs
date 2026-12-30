@@ -155,9 +155,10 @@ pub fn record(seconds: Option<u64>) -> Result<String, String> {
     }
     let exe = os::ffmpeg().ok_or("screen recording needs ffmpeg, and it is not on this computer")?;
     let file = new_file(true, "Meow", "Recording", "mp4")?;
+    let input = os::recorder_input()?;
     let start = |encoder: &[&str]| -> Result<Child, String> {
         let mut c = Command::new(&exe);
-        c.args(["-hide_banner", "-loglevel", "error", "-y"]).args(os::recorder_input())
+        c.args(["-hide_banner", "-loglevel", "error", "-y"]).args(&input)
             .args(encoder)
             .args(["-movflags", "+faststart"]);
         if let Some(s) = seconds {
@@ -167,6 +168,7 @@ pub fn record(seconds: Option<u64>) -> Result<String, String> {
         let mut child = c.arg(&file)
             .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null())
             .spawn().map_err(|e| format!("the recorder did not start: {e}"))?;
+        os::feed(&mut child);
         // An encoder this computer lacks gives up at once.
         let t = Instant::now();
         while t.elapsed() < Duration::from_millis(900) {
@@ -205,6 +207,7 @@ pub fn record(seconds: Option<u64>) -> Result<String, String> {
 
 pub fn stop() -> Result<String, String> {
     let Some(mut r) = lock(&NOW).take() else { return Err("no recording is running".into()) };
+    os::stop_feed();
     if let Some(mut i) = r.child.stdin.take() {
         let _ = i.write_all(b"q"); // It finishes the file properly.
     }
